@@ -52,8 +52,7 @@ services:
       # routes then answer 503).
       - key: GOOGLE_GENERATIVE_AI_API_KEY
         sync: false
-      # Live quotes. The provider is unofficial; see
-      # docs/LIVE_MARKET_PRICES.md before enabling this publicly.
+      # Live quotes use an unofficial provider. Review its terms before enabling.
       - key: LIVE_QUOTES_ENABLED
         value: "true"
       - key: LIVE_QUOTES_FLUSH_SECONDS

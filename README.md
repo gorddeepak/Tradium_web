@@ -50,7 +50,7 @@ The backend reads everything from `api/.env` — see `api/.env.example`:
 | `GOOGLE_GENERATIVE_AI_API_KEY` | for Nova + insight cards | Gemini API key |
 | `MARKET_SYNC_ENABLED` | no | Own the market-cache sync (seed + every 5 min) |
 | `TRADING_JOBS_ENABLED` | no | Own price sync (every minute) + daily snapshot |
-| `LIVE_QUOTES_ENABLED` | no | Open one Yahoo quote stream per API process (off by default; see `docs/LIVE_MARKET_PRICES.md`) |
+| `LIVE_QUOTES_ENABLED` | no | Open one Yahoo quote stream per API process (off by default) |
 | `LIVE_QUOTES_FLUSH_SECONDS` | no | How often live ticks are persisted (default 5) |
 | `LIVE_QUOTES_STALE_SECONDS` | no | Age at which a quote is marked stale (default 60) |
 
@@ -65,7 +65,6 @@ pointing a production build at a deployed backend.
 | root | `npm run build` | production build |
 | root | `npm run lint` | ESLint |
 | root | `npm run test:quotes` | frontend quote-merge unit tests (`node --test`) |
-| root | `npm run screens` | capture landing-page screenshots (needs the app running) |
 | root | `alembic upgrade head` | apply PostgreSQL migrations |
 | root | `python -m pytest -q` | backend tests (needs `TEST_DATABASE_URL`) |
 
@@ -95,9 +94,6 @@ api/
   trading_book.py  the trading core (orders, positions, funds)
   assistant.py     Nova's agent, tools and Gemini model
 ```
-
-`docs/ARCHITECTURE.md` describes the runtime shape, data model and background
-jobs. `docs/DEPLOYMENT.md` covers the Render and Neon deployment.
 
 ## Notes
 

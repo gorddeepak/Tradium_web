@@ -37,3 +37,6 @@ CLAUDE.md
 __pycache__/
 *.pyc
 .pytest_cache/
+# Local development notes and screenshot tooling
+/docs/
+/scripts/captureScreens.js
