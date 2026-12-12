@@ -279,21 +279,21 @@ def refund_blocked_cash(session: Session, order: Order, now):
     )
 
 
-def cancel_open_exits(session: Session, *, user_id, symbol, exchange, product, now):
-    """Cancel every OPEN exit for one book row and refund the blocking ones."""
-    rows = session.execute(
-        update(Order)
-        .where(
-            Order.user_id == user_id,
-            Order.symbol == symbol,
-            Order.exchange == exchange,
-            Order.product == product,
-            Order.is_exit.is_(True),
-            Order.status == "OPEN",
-        )
-        .values(status="CANCELLED", updated_at=now)
-        .returning(Order)
-    ).scalars().all()
+def cancel_open_exits(session: Session, *, user_id, symbol, exchange, product, now, side=None):
+    """Cancel open exits and refund cash where it was reserved."""
+    statement = update(Order).where(
+        Order.user_id == user_id,
+        Order.symbol == symbol,
+        Order.exchange == exchange,
+        Order.product == product,
+        Order.is_exit.is_(True),
+        Order.status == "OPEN",
+    )
+    if side is not None:
+        statement = statement.where(Order.side == side)
+    rows = session.scalars(
+        statement.values(status="CANCELLED", updated_at=now).returning(Order)
+    ).all()
     for order in rows:
         refund_blocked_cash(session, order, now)
     return rows

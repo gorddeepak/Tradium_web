@@ -357,6 +357,7 @@ def read_market_overview(session):
         LatestQuote.market_cap.label("marketCap"),
         Instrument.created_at.label("createdAt"),
         LatestQuote.updated_at.label("updatedAt"),
+        LatestQuote.source_time.label("sourceTime"),
         Instrument.version.label("__v"),
     )
     base = (

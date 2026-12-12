@@ -157,6 +157,14 @@ test("mergeQuoteRows updates in place and never appends or reorders", () => {
   assert.equal(merged[1].ltp, 3050);
 });
 
+test("a newer REST price wins over the cached stream price", () => {
+  const rows = [stock({ ltp: 1520, sourceTime: LATER })];
+  const updates = [quote({ ltp: 1510, sourceTime: NOW })];
+
+  assert.equal(mergeQuoteRows(rows, updates), rows);
+  assert.equal(mergeQuoteRows(rows, [quote({ ltp: 1510, sourceTime: LATER })]), rows);
+});
+
 test("mergeQuoteRows returns the same array when nothing changed", () => {
   const rows = [stock({ sourceTime: LATER })];
 

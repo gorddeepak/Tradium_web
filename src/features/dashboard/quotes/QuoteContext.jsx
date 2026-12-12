@@ -89,6 +89,7 @@ export function QuoteProvider({ children }) {
       socketRef.current = socket;
 
       socket.onopen = () => {
+        if (stopped || socketRef.current !== socket) return;
         attempts = 0;
         setConnected(true);
         // Everything subscribed while the socket was down is sent now. The
@@ -100,6 +101,7 @@ export function QuoteProvider({ children }) {
       };
 
       socket.onmessage = (event) => {
+        if (stopped || socketRef.current !== socket) return;
         let message;
         try {
           message = JSON.parse(event.data);
@@ -123,9 +125,11 @@ export function QuoteProvider({ children }) {
       socket.onerror = () => socket.close();
 
       socket.onclose = (event) => {
-        if (socketRef.current === socket) socketRef.current = null;
+        if (stopped || socketRef.current !== socket) return;
+        socketRef.current = null;
         setConnected(false);
-        if (stopped || event.code === 1008) return;
+        setQuotes(EMPTY);
+        if (event.code === 1008) return;
         const delay = Math.min(RETRY_MS * 2 ** attempts, MAX_RETRY_MS);
         attempts += 1;
         retry = setTimeout(connect, delay);

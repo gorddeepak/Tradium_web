@@ -243,6 +243,9 @@ def set_exits(
     symbol = body.get("symbol")
     exchange = body.get("exchange")
     product = body.get("product")
+    position_id = body.get("positionId")
+    if position_id is not None and (not isinstance(position_id, str) or not position_id):
+        raise HTTPException(status_code=400, detail="Invalid positionId")
     sl_trigger = quantize(decimal_from(js_number_or_zero(body.get("slTrigger"))), PRICE)
     tp_price = quantize(decimal_from(js_number_or_zero(body.get("tpPrice"))), PRICE)
 
@@ -287,23 +290,26 @@ def set_exits(
                     detail="Stop-loss trigger must be below the target price",
                 )
         else:
-            position = session.scalar(
-                select(Position)
-                .where(
-                    Position.user_id == user_id,
-                    Position.symbol == symbol,
-                    Position.exchange == exchange,
-                    Position.product == "MIS",
-                )
-                .order_by(Position.created_at.asc(), Position.id.asc())
-                .limit(1)
-                .with_for_update()
+            query = select(Position).where(
+                Position.user_id == user_id,
+                Position.symbol == symbol,
+                Position.exchange == exchange,
+                Position.product == "MIS",
             )
-            if position is None:
+            if position_id is not None:
+                query = query.where(Position.id == position_id)
+            positions = session.scalars(query.with_for_update()).all()
+            if not positions:
                 raise HTTPException(
                     status_code=404,
                     detail=f"No open MIS position found for {symbol}",
                 )
+            if len(positions) > 1:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Select the long or short position to set exit rules",
+                )
+            position = positions[0]
             qty = position.qty
             name = position.name
             side = "SELL" if position.side == "LONG" else "BUY"
@@ -330,6 +336,7 @@ def set_exits(
             symbol=symbol,
             exchange=exchange,
             product=product,
+            side=side if product == "MIS" else None,
             now=now,
         )
 

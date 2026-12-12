@@ -102,6 +102,47 @@ def test_an_order_that_has_not_crossed_stays_open(
         assert session.scalar(select(func.count()).select_from(Holding)) == 0
 
 
+@pytest.mark.parametrize(
+    ("side", "limit", "gap_price", "return_price"),
+    [("BUY", 101, 110, 99), ("SELL", 99, 90, 101)],
+)
+def test_stop_limit_waits_for_its_limit_after_the_trigger(
+    book_session_factory, book_user, book_order_factory, monkeypatch,
+    side, limit, gap_price, return_price,
+):
+    order = book_order_factory(
+        book_user, side=side, type="SL", product="MIS", price=limit, trigger_price=100
+    )
+
+    _run(book_session_factory, monkeypatch, {"INFY.NS": _row(return_price)})
+    with book_session_factory() as session:
+        pending = session.get(Order, order.id)
+        assert pending.status == "OPEN"
+        assert pending.triggered_at is None
+
+    trigger_time = NOW + timedelta(minutes=1)
+    _run(
+        book_session_factory, monkeypatch,
+        {"INFY.NS": _row(gap_price, source_time=trigger_time)}, now=trigger_time,
+    )
+    with book_session_factory() as session:
+        pending = session.get(Order, order.id)
+        assert pending.status == "OPEN"
+        assert pending.triggered_at == trigger_time
+        assert pending.filled == 0
+
+    fill_time = trigger_time + timedelta(minutes=1)
+    _run(
+        book_session_factory, monkeypatch,
+        {"INFY.NS": _row(return_price, source_time=fill_time)}, now=fill_time,
+    )
+    with book_session_factory() as session:
+        executed = session.get(Order, order.id)
+        assert executed.status == "EXECUTED"
+        assert executed.price == Decimal(limit)
+        assert executed.triggered_at == trigger_time
+
+
 def test_limit_sell_credits_funds_and_records_the_settlement(
     book_session_factory,
     book_user,

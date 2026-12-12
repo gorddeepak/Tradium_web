@@ -215,24 +215,36 @@ def run_sync(session_factory, *, now=None):
                         )
                         continue
 
-                    if order.type in ("SL", "SL-M"):
-                        crossed = (
+                    needs_trigger = order.type == "SL-M" or (
+                        order.type == "SL" and order.triggered_at is None
+                    )
+                    if needs_trigger:
+                        stop_crossed = (
                             quote.ltp >= order.trigger_price
                             if order.side == "BUY"
                             else quote.ltp <= order.trigger_price
                         )
-                    else:
-                        crossed = (
+                        if not stop_crossed:
+                            continue
+                        if order.type == "SL":
+                            # A stop-limit remains active after the trigger, even across ticks.
+                            order.triggered_at = quote.source_time
+                            order.updated_at = moment
+                    elif order.type == "SL" and quote.source_time < order.triggered_at:
+                        continue
+
+                    if order.type != "SL-M":
+                        limit_crossed = (
                             quote.ltp <= order.price
                             if order.side == "BUY"
                             else quote.ltp >= order.price
                         )
-                    if not crossed:
-                        continue
+                        if not limit_crossed:
+                            continue
 
-                    # SL-M fills at the live market price, not the trigger.
                     fill_price = quote.ltp if order.type == "SL-M" else order.price
-                    fill_order(session, order, fill_price, moment)
+                    outcome = fill_order(session, order, fill_price, moment)
+                if outcome == "settled":
                     filled_count += 1
         except Exception:  # noqa: BLE001 - one bad order shouldn't stop the rest
             logger.exception("Fill failed for order %s", open_order.id)

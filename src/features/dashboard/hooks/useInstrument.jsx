@@ -47,10 +47,10 @@ export function useInstrument(symbol, range) {
 
   usePolling(fetchQuoteAndCandles, apply, POLL_MS);
 
-  // The page's own quote wins over the poll, and the poll stays as fallback.
-  const quoteSymbol = normalizeSymbol(instrument?.symbol || symbol);
+  const quoteSymbol = normalizeSymbol(symbol);
   const live = useLiveQuotes([quoteSymbol]);
-  const merged = mergeInstrumentQuote(instrument, live[quoteSymbol]);
+  const current = normalizeSymbol(instrument?.symbol) === quoteSymbol ? instrument : null;
+  const merged = mergeInstrumentQuote(current, live[quoteSymbol]);
 
   return { instrument: merged, candles, candlesError, instrumentLoading, candlesLoading };
 }

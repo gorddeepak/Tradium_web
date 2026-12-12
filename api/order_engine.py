@@ -53,15 +53,15 @@ def _transition(session, order, status, now, *, filled=None, price=None):
         order.price = price
 
 
-def _settlement(session, order, method, amount, now):
+def _settlement(session, book_row, method, amount, now):
     session.add(
         Transaction(
             id=new_id(),
-            user_id=order.user_id,
+            user_id=book_row.user_id,
             kind="SETTLEMENT",
             method=method,
             amount=quantize(amount, CASH),
-            symbol=order.symbol,
+            symbol=book_row.symbol,
             status="COMPLETED",
             created_at=now,
             updated_at=now,
@@ -273,6 +273,16 @@ def spawn_bracket_exits(session, entry, now):
     )
 
 
+def settle_mis_position(session, position, qty, fill_price, now, *, method):
+    """Release margin and record realized P&L for the closed quantity."""
+    direction = 1 if position.side == "LONG" else -1
+    pnl = quantize((fill_price - position.entry) * Decimal(qty) * direction, CASH)
+    margin = quantize(position.entry * Decimal(qty), CASH)
+    adjust_funds(session, position.user_id, margin + pnl, now)
+    _settlement(session, position, method, pnl, now)
+    return pnl
+
+
 def settle_mis_exit(session, order, fill_price, now):
     """Move the book for an MIS exit; return settled, rejected or cancelled.
 
@@ -297,14 +307,6 @@ def settle_mis_exit(session, order, fill_price, now):
     if order.qty > position.qty:
         return "rejected"
 
-    direction = 1 if position.side == "LONG" else -1
-    pnl = quantize(
-        (fill_price - position.entry) * Decimal(order.qty) * direction, CASH
-    )
-    release = quantize(
-        quantize(position.entry * Decimal(order.qty), CASH) + pnl, CASH
-    )
-
     # A full exit must delete the row: the qty > 0 check constraint forbids
     # writing zero, so a decrement-to-zero is not a valid transition.
     if order.qty == position.qty:
@@ -327,8 +329,9 @@ def settle_mis_exit(session, order, fill_price, now):
             return "rejected"
         session.expire(position, ["qty"])
 
-    adjust_funds(session, order.user_id, release, now)
-    _settlement(session, order, f"{order.symbol} MIS exit", pnl, now)
+    settle_mis_position(
+        session, position, order.qty, fill_price, now, method=f"{order.symbol} MIS exit"
+    )
     return "settled"
 
 

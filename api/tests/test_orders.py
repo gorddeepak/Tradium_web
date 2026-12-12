@@ -784,6 +784,29 @@ def test_set_exits_from_a_short_mis_position_uses_a_buy(
     assert order["qty"] == 4
 
 
+def test_set_exits_targets_selected_mis_leg(
+    book_client, book_user, book_session_factory, book_position_factory, book_order_factory,
+):
+    book_position_factory(book_user, side="LONG", qty=3)
+    short = book_position_factory(book_user, side="SHORT", qty=7)
+    long_exit = book_order_factory(book_user, side="SELL", product="MIS", is_exit=True)
+    short_exit = book_order_factory(book_user, side="BUY", product="MIS", is_exit=True)
+    request = {"symbol": "INFY", "product": "MIS", "slTrigger": 110}
+
+    ambiguous = book_client.post("/api/orders/exits", json=request, cookies=_cookie(book_user))
+    assert ambiguous.status_code == 409
+    changed = book_client.post(
+        "/api/orders/exits", json={**request, "positionId": short.id}, cookies=_cookie(book_user)
+    )
+    assert changed.status_code == 201
+    [new_exit] = changed.json()["orders"]
+    assert new_exit["side"] == "BUY"
+    assert new_exit["qty"] == 7
+    with book_session_factory() as session:
+        assert session.get(Order, short_exit.id).status == "CANCELLED"
+        assert session.get(Order, long_exit.id).status == "OPEN"
+
+
 def test_set_exits_validation_and_ordering_rules(
     book_client, book_user, book_holding_factory, book_position_factory
 ):

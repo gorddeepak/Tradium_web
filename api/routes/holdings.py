@@ -35,6 +35,7 @@ def list_holdings(
             func.coalesce(LatestQuote.ltp, 0),
             func.coalesce(LatestQuote.day_change_pct, 0),
             func.coalesce(Instrument.sector, ""),
+            LatestQuote.source_time,
         )
         .outerjoin(Instrument, Instrument.symbol == Holding.symbol)
         .outerjoin(LatestQuote, LatestQuote.instrument_id == Instrument.id)
@@ -43,6 +44,9 @@ def list_holdings(
     ).all()
 
     return [
-        to_json_value(holding_document(holding, ltp, day_change_pct, sector))
-        for holding, ltp, day_change_pct, sector in rows
+        to_json_value({
+            **holding_document(holding, ltp, day_change_pct, sector),
+            "sourceTime": source_time,
+        })
+        for holding, ltp, day_change_pct, sector, source_time in rows
     ]

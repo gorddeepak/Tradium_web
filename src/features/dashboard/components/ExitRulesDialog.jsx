@@ -50,6 +50,7 @@ export function ExitRulesDialog({ open, onOpenChange, row, onDone }) {
         symbol: row.symbol,
         exchange: row.exchange,
         product: row.product,
+        positionId: row.product === "MIS" ? row._id : undefined,
         slTrigger: sl,
         tpPrice: tp,
       });

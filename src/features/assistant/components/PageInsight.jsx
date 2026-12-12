@@ -21,8 +21,7 @@ export default function PageInsight({ page, data }) {
     if (!data || requestedPage.current === page) return;
     requestedPage.current = page;
     complete('', { body: { page, data } });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, JSON.stringify(data)]);
+  }, [page, data, complete]);
 
   if (!data) return null;
 

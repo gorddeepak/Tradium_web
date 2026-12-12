@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import require_user
 from ..market_data import MarketDataError, fetch_candles, fetch_quote_row
-from ..market_store import search_market_instruments
+from ..market_store import provider_source_time, search_market_instruments
 from ..postgres.session import get_session
 from ..serialization import to_json_value
 
@@ -95,6 +95,7 @@ def instrument_detail(
     return _omit_missing(
         {
             **_instrument_fields(symbol, quote),
+            "sourceTime": to_json_value(provider_source_time(quote.get("regularMarketTime"))),
             "open": quote.get("regularMarketOpen"),
             "high": quote.get("regularMarketDayHigh"),
             "low": quote.get("regularMarketDayLow"),

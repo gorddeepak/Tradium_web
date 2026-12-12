@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -26,6 +26,10 @@ const ranges = ["1D", "5D", "1M", "6M", "1Y", "5Y", "ALL"];
 export function InstrumentDetail() {
   const { symbol } = useParams();
   const [range, setRange] = useState("1M");
+  return <InstrumentTicket key={symbol} symbol={symbol} range={range} setRange={setRange} />;
+}
+
+function InstrumentTicket({ symbol, range, setRange }) {
   const { instrument, candles, candlesError, instrumentLoading, candlesLoading } = useInstrument(symbol, range);
   const { funds, refresh: refreshFunds } = useFunds();
   const { holdings, refresh: refreshHoldings } = useHoldings();
@@ -42,18 +46,6 @@ export function InstrumentDetail() {
   const [tpPrice, setTpPrice] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirming, setConfirming] = useState(false);
-
-  /* A new symbol starts a clean ticket; the chart range survives. */
-  useEffect(() => {
-    setSide("BUY");
-    setOrderType("MARKET");
-    setProduct("CNC");
-    setQty("10");
-    setLimitPrice("");
-    setSlTrigger("");
-    setTpPrice("");
-    setConfirming(false);
-  }, [symbol]);
 
   // Rendered inside the pane, so the watchlist rail stays.
   if (instrumentLoading) {

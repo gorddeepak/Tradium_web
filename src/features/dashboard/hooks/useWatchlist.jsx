@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "@/services/api";
-import { usePolling } from "./usePolling";
+import { useApiData } from "./useApiData";
 import { useLiveQuotes } from "../quotes/QuoteContext";
 import { mergeQuoteRows } from "../quotes/quoteMerge";
 
@@ -22,75 +22,33 @@ function flashFor(previousPrice, price) {
 }
 
 export function useWatchlist() {
-  const [watchlist, setWatchlist] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { data: items, setData: setItems, loading, error } = useApiData(
+    getWatchlist, [], POLL_MS
+  );
   // id -> { dir, stamp } for rows whose ltp moved, so the rail can flash them
   const [flashes, setFlashes] = useState({});
-  // ltp from the previous update, so each new one can be diffed
   const prevPrices = useRef({});
-  // the newest streamed quotes, so a REST poll cannot regress a price
-  const liveRef = useRef({});
-  // the rows currently on screen, so a streamed quote can find its _id
-  const rowsRef = useRef([]);
-
-  const live = useLiveQuotes(watchlist.map((item) => item.symbol));
+  const live = useLiveQuotes(items.map((item) => item.symbol));
+  const watchlist = useMemo(() => mergeQuoteRows(items, Object.values(live)), [items, live]);
 
   useEffect(() => {
-    rowsRef.current = watchlist;
-  }, [watchlist]);
-
-  /* Streamed quotes arrive by symbol; the rail is keyed by watchlist _id, so
-     each tick is matched to its row before flashing and merging. */
-  useEffect(() => {
-    liveRef.current = live;
-    const updates = Object.values(live);
-    if (updates.length === 0) return;
-
     const changed = {};
-    for (const quote of updates) {
-      if (quote.ltp === undefined) continue;
-      const item = rowsRef.current.find((row) => row.symbol === quote.symbol);
-      if (!item) continue;
-      const flash = flashFor(prevPrices.current[item._id], quote.ltp);
+    for (const item of watchlist) {
+      const flash = flashFor(prevPrices.current[item._id], item.ltp);
       if (flash) changed[item._id] = flash;
-      prevPrices.current[item._id] = quote.ltp;
     }
-
-    setWatchlist((list) => mergeQuoteRows(list, updates, "symbol"));
+    prevPrices.current = Object.fromEntries(watchlist.map((item) => [item._id, item.ltp]));
     if (Object.keys(changed).length > 0) setFlashes(changed);
-  }, [live]);
-
-  const apply = useCallback((list) => {
-    // Re-apply the newest streamed quotes: a slower poll must not move a
-    // price backwards while the socket is live.
-    const merged = mergeQuoteRows(list, Object.values(liveRef.current), "symbol");
-    const changed = {};
-    for (const w of merged) {
-      const flash = flashFor(prevPrices.current[w._id], w.ltp);
-      if (flash) changed[w._id] = flash;
-    }
-    prevPrices.current = Object.fromEntries(merged.map((w) => [w._id, w.ltp]));
-    setWatchlist(merged);
-    setLoading(false);
-    if (Object.keys(changed).length > 0) setFlashes(changed);
-  }, []);
-
-  const onFirstError = useCallback((err) => {
-    setError(err);
-    setLoading(false);
-  }, []);
-
-  usePolling(getWatchlist, apply, POLL_MS, onFirstError);
+  }, [watchlist]);
 
   async function add(item) {
     const created = await addToWatchlist(item);
-    setWatchlist((w) => [...w, created]);
+    setItems((list) => [...list, created]);
   }
 
   async function remove(id) {
     await removeFromWatchlist(id);
-    setWatchlist((w) => w.filter((item) => item._id !== id));
+    setItems((list) => list.filter((item) => item._id !== id));
   }
 
   return { watchlist, loading, error, add, remove, flashes };

@@ -6,6 +6,8 @@ repeated; the unauthenticated case is checked once here because these routes
 are new.
 """
 
+from datetime import datetime, timezone
+
 import pytest
 
 from api.market_data import MarketDataError
@@ -113,7 +115,8 @@ def test_lookup_is_404_when_yahoo_returns_no_price(client, make_token, user_id, 
 
 
 def test_detail_returns_the_extended_quote(client, make_token, user_id, serve_quote):
-    serve_quote(_row())
+    source_time = datetime(2026, 12, 11, 8, 0, tzinfo=timezone.utc)
+    serve_quote(_row(regularMarketTime=source_time.timestamp()))
 
     response = client.get("/api/instruments/infy", cookies={"token": make_token(user_id)})
 
@@ -132,6 +135,7 @@ def test_detail_returns_the_extended_quote(client, make_token, user_id, serve_qu
         "volume": 2057862,
         "week52High": 1900.0,
         "week52Low": 1200.0,
+        "sourceTime": "2026-12-11T08:00:00.000Z",
     }
 
 

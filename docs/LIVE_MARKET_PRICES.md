@@ -138,14 +138,10 @@ Fallback and the polling conflict:
 - `price_sync` and `market_sync` only publish generic polling frames while the
   upstream feed is **not** streaming. Watchlist polling frames stay
   unconditional for backward compatibility.
-- The frontend compares `sourceTime` only. An update without a provider time
-  cannot replace a live row that has one, so a REST poll cannot move a
-  streamed price backwards. A restored snapshot (`live: false`) is only a
-  seed and never blocks the REST row, so polling keeps moving prices while the
-  upstream feed is down.
-- If the socket is unavailable the pages keep their REST behaviour; the badge
-  reports `Offline`, `Polling` or `Reconnecting` rather than pretending to be
-  live.
+- REST and stream quotes both carry `sourceTime` when the provider supplies it.
+  The most recent provider time wins. A restored snapshot is only a seed.
+- On socket close, the dashboard drops the stream overlay and displays the REST
+  snapshot. REST refresh continues during market hours while the tab is visible.
 
 ## Frontend
 

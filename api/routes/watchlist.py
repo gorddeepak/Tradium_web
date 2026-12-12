@@ -42,7 +42,7 @@ SYMBOL_PATTERN = re.compile(r"[\^A-Z0-9&-]{1,20}")
 SUPPORTED_EXCHANGE = "NSE"
 
 
-def watchlist_item(item: Watchlist, ltp=0, day_change_pct=0) -> dict:
+def watchlist_item(item: Watchlist, ltp=0, day_change_pct=0, source_time=None) -> dict:
     """The legacy document shape, with quote fields supplied by the caller."""
     return {
         "_id": item.id,
@@ -52,6 +52,7 @@ def watchlist_item(item: Watchlist, ltp=0, day_change_pct=0) -> dict:
         "exchange": item.exchange,
         "ltp": to_json_value(ltp),
         "dayChangePct": to_json_value(day_change_pct),
+        "sourceTime": to_json_value(source_time),
         "createdAt": to_json_value(item.created_at),
         "updatedAt": to_json_value(item.updated_at),
         "__v": item.version,
@@ -68,6 +69,7 @@ def list_watchlist(
             Watchlist,
             func.coalesce(LatestQuote.ltp, 0),
             func.coalesce(LatestQuote.day_change_pct, 0),
+            LatestQuote.source_time,
         )
         .outerjoin(Instrument, Instrument.symbol == Watchlist.symbol)
         .outerjoin(LatestQuote, LatestQuote.instrument_id == Instrument.id)
@@ -76,8 +78,8 @@ def list_watchlist(
     ).all()
 
     return [
-        watchlist_item(item, ltp, day_change_pct)
-        for item, ltp, day_change_pct in rows
+        watchlist_item(item, ltp, day_change_pct, source_time)
+        for item, ltp, day_change_pct, source_time in rows
     ]
 
 

@@ -28,11 +28,12 @@ export default function DashboardHome() {
   const [range, setRange] = useState("1M");
   const { holdings, loading: holdingsLoading } = useHoldings();
   const { orders, loading: ordersLoading } = useOrders();
-  const { positions } = usePositions();
+  const { positions, loading: positionsLoading } = usePositions();
   const { watchlist, loading: watchlistLoading } = useWatchlist();
   const sparkHistory = useSparkHistory(watchlist);
-  const { funds } = useFunds();
+  const { funds, loading: fundsLoading } = useFunds();
   const { series, loading: seriesLoading } = usePortfolioHistory(range);
+  const briefingLoading = ordersLoading || positionsLoading || watchlistLoading || fundsLoading;
 
   const portfolio = useMemo(() => portfolioSummary(holdings), [holdings]);
 
@@ -221,7 +222,7 @@ export default function DashboardHome() {
 
           <PageInsight
             page="dashboard"
-            data={{
+            data={briefingLoading ? null : {
               username: user?.username,
               portfolioValue: portfolio.value,
               dayPnl: portfolio.dayPnl,

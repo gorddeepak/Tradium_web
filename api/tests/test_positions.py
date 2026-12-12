@@ -1,12 +1,21 @@
 """PostgreSQL-backed tests for /api/positions and the MIS square-off."""
 
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import jwt
+import pytest
 from sqlalchemy import select
 
 from api.postgres.models import Fund, Order, Position, Transaction
 from api.tests.conftest import TEST_SECRET
+
+NOW = datetime(2026, 12, 11, 8, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def square_off_clock(monkeypatch):
+    monkeypatch.setattr("api.routes.positions.utcnow", lambda: NOW)
 
 
 def _token(user_id):
@@ -42,7 +51,7 @@ def test_response_shape_and_joined_quote(
     book_client, book_user, book_position_factory, market_instrument_factory
 ):
     position = book_position_factory(book_user, symbol="INFY", entry="1500.0")
-    market_instrument_factory(symbol="INFY", ltp=1520.0)
+    market_instrument_factory(symbol="INFY", ltp=1520.0, source_time=NOW)
 
     body = book_client.get(
         "/api/positions", cookies={"token": _token(book_user)}
@@ -61,6 +70,7 @@ def test_response_shape_and_joined_quote(
         "qty",
         "entry",
         "ltp",
+        "sourceTime",
         "createdAt",
         "updatedAt",
         "__v",
@@ -69,6 +79,7 @@ def test_response_shape_and_joined_quote(
     assert row["user"] == book_user
     assert row["entry"] == 1500
     assert row["ltp"] == 1520
+    assert row["sourceTime"] == "2026-12-11T08:00:00.000Z"
     assert row["createdAt"] == "2026-09-01T04:15:30.123Z"
 
 
@@ -106,11 +117,16 @@ def test_square_off_long_uses_canonical_quote_and_records_settlement(
         book_user,
         symbol="INFY",
         product="MIS",
+        side="SELL",
         is_exit=True,
         status="OPEN",
         group_id="group-1",
     )
-    market_instrument_factory(symbol="INFY", ltp=1550.0)
+    opposite_exit = book_order_factory(
+        book_user, side="BUY", product="MIS", is_exit=True, group_id="group-2"
+    )
+    opposite_position = book_position_factory(book_user, symbol="INFY", side="SHORT")
+    market_instrument_factory(symbol="INFY", ltp=1550.0, source_time=NOW)
 
     response = book_client.post(
         f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
@@ -142,6 +158,8 @@ def test_square_off_long_uses_canonical_quote_and_records_settlement(
         assert closing.filled == 10
         assert closing.price == Decimal("1550.0000")
         assert session.get(Order, exit_order.id).status == "CANCELLED"
+        assert session.get(Order, opposite_exit.id).status == "OPEN"
+        assert session.get(Position, opposite_position.id) is not None
 
 
 def test_square_off_prefers_the_live_quote(
@@ -154,12 +172,12 @@ def test_square_off_prefers_the_live_quote(
 ):
     monkeypatch.setattr(
         "api.routes.positions.fetch_quote",
-        lambda symbol: {"ltp": 1600.0, "dayChangePct": 0, "sourceTime": None},
+        lambda symbol: {"ltp": 1600.0, "dayChangePct": 0, "sourceTime": NOW},
     )
     position = book_position_factory(
         book_user, symbol="INFY", side="LONG", qty=10, entry="1500.0"
     )
-    market_instrument_factory(symbol="INFY", ltp=1550.0)
+    market_instrument_factory(symbol="INFY", ltp=1550.0, source_time=NOW)
 
     response = book_client.post(
         f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
@@ -182,7 +200,7 @@ def test_square_off_short_pnl_sign(
     position = book_position_factory(
         book_user, symbol="INFY", side="SHORT", qty=5, entry="200.0"
     )
-    market_instrument_factory(symbol="INFY", ltp=190.0)
+    market_instrument_factory(symbol="INFY", ltp=190.0, source_time=NOW)
 
     response = book_client.post(
         f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
@@ -198,7 +216,7 @@ def test_second_square_off_returns_404(
 ):
     monkeypatch.setattr("api.routes.positions.fetch_quote", lambda symbol: None)
     position = book_position_factory(book_user, symbol="INFY")
-    market_instrument_factory(symbol="INFY", ltp=1520.0)
+    market_instrument_factory(symbol="INFY", ltp=1520.0, source_time=NOW)
 
     first = book_client.post(
         f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
@@ -212,6 +230,36 @@ def test_second_square_off_returns_404(
     # a missing position is the normal 404.
     assert second.status_code == 404
     assert second.json() == {"message": "Position not found"}
+
+
+@pytest.mark.parametrize("cache_age", [None, timedelta(days=7), timedelta(minutes=1)])
+def test_square_off_checks_the_provider_and_cache_timestamps(
+    book_client, book_user, book_session_factory, book_position_factory,
+    market_instrument_factory, monkeypatch, cache_age,
+):
+    stale = NOW - timedelta(days=7)
+    monkeypatch.setattr(
+        "api.routes.positions.fetch_quote", lambda symbol: {"ltp": 1600, "sourceTime": stale}
+    )
+    position = book_position_factory(book_user, symbol="INFY", qty=1, entry="1500")
+    market_instrument_factory(
+        symbol="INFY", ltp=1550.0, source_time=NOW - cache_age if cache_age else None
+    )
+
+    response = book_client.post(
+        f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
+    )
+
+    if cache_age == timedelta(minutes=1):
+        assert response.status_code == 200
+        assert response.json()["pnl"] == 50
+    else:
+        assert response.status_code == 400
+        with book_session_factory() as session:
+            assert session.get(Position, position.id).qty == 1
+            assert session.scalar(select(Transaction.id)) is None
+            assert session.scalar(select(Order.id)) is None
+            assert session.scalar(select(Fund.id)) is None
 
 
 def test_square_off_errors(

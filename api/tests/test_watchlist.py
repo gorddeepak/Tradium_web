@@ -121,7 +121,7 @@ def test_returns_only_the_users_watchlist_in_deterministic_order(
     user = insert_user(session_factory)
     other = insert_user(session_factory, username="other", email="other@example.com")
 
-    market_instrument_factory(symbol="INFY", ltp=1500.0, day_change_pct=0.75)
+    market_instrument_factory(symbol="INFY", ltp=1500.0, day_change_pct=0.75, source_time=NOW)
     market_instrument_factory(symbol="RELIANCE", ltp=2400.5, day_change_pct=-1.25)
 
     insert_watchlist(
@@ -143,6 +143,7 @@ def test_returns_only_the_users_watchlist_in_deterministic_order(
     assert [item["symbol"] for item in items] == ["INFY", "RELIANCE"]
     assert [item["ltp"] for item in items] == [1500, 2400.5]
     assert [item["dayChangePct"] for item in items] == [0.75, -1.25]
+    assert [item["sourceTime"] for item in items] == ["2026-09-01T04:15:30.123Z", None]
     assert all(item["user"] == user.id for item in items)
 
 
@@ -167,6 +168,7 @@ def test_response_shape_matches_mongoose_serialization(
         "exchange",
         "ltp",
         "dayChangePct",
+        "sourceTime",
         "createdAt",
         "updatedAt",
         "__v",
@@ -233,6 +235,7 @@ def test_add_read_and_delete_round_trip(
         "exchange",
         "ltp",
         "dayChangePct",
+        "sourceTime",
         "createdAt",
         "updatedAt",
         "__v",

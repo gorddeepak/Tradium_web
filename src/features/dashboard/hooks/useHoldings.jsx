@@ -4,7 +4,7 @@ import { useLiveQuotes } from "../quotes/QuoteContext";
 import { mergeQuoteRows } from "../quotes/quoteMerge";
 
 export function useHoldings() {
-  const { data, loading, error, refresh } = useApiData(getHoldings, []);
+  const { data, loading, error, refresh } = useApiData(getHoldings, [], 60000);
   const holdings = data || [];
 
   // The REST fetch paints the rows; streamed ticks only replace prices on

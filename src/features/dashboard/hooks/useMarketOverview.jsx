@@ -3,10 +3,10 @@ import { useApiData } from "./useApiData";
 import { useLiveQuotes } from "../quotes/QuoteContext";
 import { mergeQuoteRows } from "../quotes/quoteMerge";
 
-/* One fetch on mount — the server refreshes its cache every five minutes.
-   Live quotes then overlay the fetched rows, so prices move without a refetch. */
+/* REST refreshes the snapshot while the market is open. Live quotes overlay
+   those rows in between polls. */
 export function useMarketOverview() {
-  const { data, loading, error } = useApiData(getMarketOverview);
+  const { data, loading, error } = useApiData(getMarketOverview, null, 60000);
 
   const overview = data || {};
   const indices = overview.indices || [];

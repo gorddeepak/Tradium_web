@@ -85,7 +85,7 @@ def test_as_of_is_the_freshest_quote_and_rows_keep_the_legacy_keys(
     client, make_token, user_id, market_instrument_factory
 ):
     market_instrument_factory(
-        symbol="INFY", name="Infosys", updated_at=EARLIER, ltp=1500.0
+        symbol="INFY", name="Infosys", updated_at=EARLIER, ltp=1500.0, source_time=EARLIER
     )
     market_instrument_factory(symbol="TCS", name="TCS", updated_at=LATER, ltp=3200.0)
 
@@ -107,6 +107,7 @@ def test_as_of_is_the_freshest_quote_and_rows_keep_the_legacy_keys(
         "sector",
         "createdAt",
         "updatedAt",
+        "sourceTime",
         "__v",
     }
     assert row["symbol"] == "INFY"
@@ -115,6 +116,7 @@ def test_as_of_is_the_freshest_quote_and_rows_keep_the_legacy_keys(
     assert row["dayChangePct"] == 0.8
     assert row["createdAt"] == "2026-09-01T04:15:30.123Z"
     assert row["updatedAt"] == "2026-09-01T04:00:00.000Z"
+    assert row["sourceTime"] == "2026-09-01T04:00:00.000Z"
 
 
 def test_sector_backfill_does_not_move_as_of(

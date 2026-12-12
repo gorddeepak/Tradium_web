@@ -70,6 +70,7 @@ def test_response_shape_and_joined_quote(
         "qty",
         "avgPrice",
         "ltp",
+        "sourceTime",
         "dayChangePct",
         "sector",
         "createdAt",
