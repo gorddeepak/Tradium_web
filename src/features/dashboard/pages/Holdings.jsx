@@ -1,3 +1,4 @@
+import { DataError } from "@/features/dashboard/components/DataError";
 import { Link } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -5,7 +6,6 @@ import {
   SortableHead, fmtMoney, fmtPct, holdingMetrics, portfolioSummary, rowFromHolding, toneClass, topMovers,
 } from "@/utils/tradiumUtils";
 import { useHoldings } from "@/features/dashboard/hooks/useHoldings";
-import { useOrders } from "@/features/dashboard/hooks/useOrders";
 import { usePagination } from "@/features/dashboard/hooks/usePagination";
 import { useSort } from "@/features/dashboard/hooks/useSort";
 import { useTableRows } from "@/features/dashboard/hooks/useTableRows";
@@ -32,9 +32,7 @@ const columns = [
 ];
 
 export default function HoldingsPage() {
-  const { holdings, loading, refresh: refreshHoldings } = useHoldings();
-  // refresh orders too, so exit-rule saves show up there
-  const { refresh: refreshOrders } = useOrders();
+  const { holdings, loading, refresh: refreshHoldings, error: holdingsError } = useHoldings();
   const { sort, dir, toggle } = useSort("value");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
@@ -51,7 +49,7 @@ export default function HoldingsPage() {
     const total = portfolio.value;
     return holdings.map((h) => {
       const m = holdingMetrics(h);
-      return { ...h, ...m, weight: total ? (m.value / total) * 100 : 0 };
+      return { ...h, ...m, weight: total && m.value != null ? (m.value / total) * 100 : null };
     });
   }, [holdings, portfolio.value]);
 
@@ -77,6 +75,7 @@ export default function HoldingsPage() {
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [highlighted, page]);
 
+  if (holdingsError) return <DataError />;
   return (
     <PageShell loading={loading}>
       <PageHeader
@@ -112,6 +111,11 @@ export default function HoldingsPage() {
         </div>
       </PageHeader>
 
+      {portfolio.unpricedCount > 0 && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Partial valuation · {portfolio.unpricedCount} unpriced holdings excluded from market value, weights and P&amp;L.
+        </p>
+      )}
       <FilterToolbar query={query} onQueryChange={setQuery} filter={filter} onFilterChange={setFilter} />
 
       {/* containerRef lets selectSymbol scroll to the tile's row. */}
@@ -151,7 +155,7 @@ export default function HoldingsPage() {
             </td>
             <td className={TD_R}>{h.qty}</td>
             <td className={TD_R}>{fmtMoney(h.avgPrice)}</td>
-            <td className={TD_R}>{fmtMoney(h.ltp)}</td>
+            <td className={TD_R} title={h.sourceTime ? `Quote as of ${new Date(h.sourceTime).toLocaleString("en-IN")}` : undefined}>{fmtMoney(h.ltp)}</td>
             <td className={cn(TD_R, toneClass(h.dayChangePct))}>{fmtPct(h.dayChangePct)}</td>
             <td className={TD_R}>{fmtMoney(h.value)}</td>
             <td className={cn(TD_R, "text-muted-foreground")}>{fmtPct(h.weight)}</td>
@@ -188,7 +192,6 @@ export default function HoldingsPage() {
         row={rulesRow ? rowFromHolding(rulesRow) : null}
         onDone={() => {
           refreshHoldings();
-          refreshOrders();
         }}
       />
       {/* items-start stops the insight card stretching to the map's height. */}
@@ -201,6 +204,7 @@ export default function HoldingsPage() {
           page="holdings"
           data={{
             invested: portfolio.invested,
+            unpricedCount: portfolio.unpricedCount,
             currentValue: portfolio.value,
             totalPnl: portfolio.pnl,
             dayPnl: portfolio.dayPnl,

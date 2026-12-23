@@ -45,7 +45,7 @@ def _token(user_id):
 
 
 def _cookie(user_id):
-    return {"token": _token(user_id)}
+    return {"Cookie": "token=" + _token(user_id)}
 
 
 # --------------------------------------------------------------------------
@@ -71,7 +71,7 @@ def test_holdings_read_real_postgres_rows(
         day_change_pct=1.25,
     )
 
-    response = book_client.get("/api/holdings", cookies=_cookie(book_user))
+    response = book_client.get("/api/holdings", headers=_cookie(book_user))
 
     assert response.status_code == 200
     body = response.json()
@@ -93,7 +93,7 @@ def test_orders_read_real_postgres_rows(
     book_order_factory(book_user, symbol="INFY")
     book_order_factory(other, symbol="TCS")
 
-    response = book_client.get("/api/orders", cookies=_cookie(book_user))
+    response = book_client.get("/api/orders", headers=_cookie(book_user))
 
     assert response.status_code == 200
     body = response.json()
@@ -116,8 +116,8 @@ def test_positions_and_funds_read_real_postgres_rows(
         book_user, kind="SETTLEMENT", amount=Decimal("-250.5")
     )
 
-    positions = book_client.get("/api/positions", cookies=_cookie(book_user))
-    funds = book_client.get("/api/funds", cookies=_cookie(book_user))
+    positions = book_client.get("/api/positions", headers=_cookie(book_user))
+    funds = book_client.get("/api/funds", headers=_cookie(book_user))
 
     assert positions.status_code == 200
     assert [position["symbol"] for position in positions.json()] == ["INFY"]
@@ -154,10 +154,10 @@ def test_transactions_and_portfolio_history_read_postgres(
         session.commit()
 
     transactions = book_client.get(
-        "/api/funds/transactions", cookies=_cookie(book_user)
+        "/api/funds/transactions", headers=_cookie(book_user)
     )
     history = book_client.get(
-        "/api/portfolio/history", params={"range": "ALL"}, cookies=_cookie(book_user)
+        "/api/portfolio/history", params={"range": "ALL"}, headers=_cookie(book_user)
     )
 
     assert transactions.status_code == 200
@@ -197,7 +197,7 @@ def test_write_routes_against_real_postgres(
     deposit = book_client.post(
         "/api/funds/transactions",
         json={"kind": "DEPOSIT", "amount": 5000},
-        cookies=cookie,
+        headers=cookie,
     )
 
     market_order = {
@@ -210,13 +210,13 @@ def test_write_routes_against_real_postgres(
         "qty": 10,
         "price": 0,
     }
-    first_fill = book_client.post("/api/orders", json=market_order, cookies=cookie)
-    second_fill = book_client.post("/api/orders", json=market_order, cookies=cookie)
+    first_fill = book_client.post("/api/orders", json=market_order, headers=cookie)
+    second_fill = book_client.post("/api/orders", json=market_order, headers=cookie)
 
     with book_session_factory() as session:
         position = session.scalar(select(Position).where(Position.user_id == book_user))
     squared = book_client.post(
-        f"/api/positions/{position.id}/square-off", cookies=cookie
+        f"/api/positions/{position.id}/square-off", headers=cookie
     )
 
     limit = book_client.post(
@@ -231,10 +231,10 @@ def test_write_routes_against_real_postgres(
             "qty": 1,
             "price": 100,
         },
-        cookies=cookie,
+        headers=cookie,
     )
     cancelled = book_client.delete(
-        f"/api/orders/{limit.json()['_id']}", cookies=cookie
+        f"/api/orders/{limit.json()['_id']}", headers=cookie
     )
 
     assert deposit.status_code == 201

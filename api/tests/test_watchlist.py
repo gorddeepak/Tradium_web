@@ -135,7 +135,7 @@ def test_returns_only_the_users_watchlist_in_deterministic_order(
     insert_watchlist(session_factory, other.id, symbol="TCS", name="Tata Consultancy")
 
     response = client.get(
-        "/api/watchlist", cookies={"token": make_token(user.id)}
+        "/api/watchlist", headers={"Cookie": "token=" + make_token(user.id)}
     )
 
     assert response.status_code == 200
@@ -155,7 +155,7 @@ def test_response_shape_matches_mongoose_serialization(
     insert_watchlist(session_factory, user.id, watchlist_id=item_id)
 
     body = client.get(
-        "/api/watchlist", cookies={"token": make_token(user.id)}
+        "/api/watchlist", headers={"Cookie": "token=" + make_token(user.id)}
     ).json()
 
     assert len(body) == 1
@@ -187,14 +187,14 @@ def test_empty_watchlist_returns_empty_list(client, session_factory, make_token)
     user = insert_user(session_factory)
 
     response = client.get(
-        "/api/watchlist", cookies={"token": make_token(user.id)}
+        "/api/watchlist", headers={"Cookie": "token=" + make_token(user.id)}
     )
 
     assert response.status_code == 200
     assert response.json() == []
 
 
-def test_missing_quote_or_instrument_falls_back_to_zero(
+def test_missing_quote_or_instrument_is_unavailable(
     client, session_factory, make_token, market_instrument_factory
 ):
     user = insert_user(session_factory)
@@ -204,12 +204,12 @@ def test_missing_quote_or_instrument_falls_back_to_zero(
     insert_watchlist(session_factory, user.id, symbol="TCS", created_at=LATER)
 
     body = client.get(
-        "/api/watchlist", cookies={"token": make_token(user.id)}
+        "/api/watchlist", headers={"Cookie": "token=" + make_token(user.id)}
     ).json()
 
     assert [(item["symbol"], item["ltp"], item["dayChangePct"]) for item in body] == [
-        ("INFY", 0, 0),
-        ("TCS", 0, 0),
+        ("INFY", None, None),
+        ("TCS", None, None),
     ]
 
 
@@ -217,12 +217,12 @@ def test_add_read_and_delete_round_trip(
     client, session_factory, make_token, market_instrument_factory
 ):
     user = insert_user(session_factory)
-    cookie = {"token": make_token(user.id)}
+    cookie = {"Cookie": "token=" + make_token(user.id)}
 
     created = client.post(
         "/api/watchlist",
         json={"symbol": "INFY", "name": "Infosys", "exchange": "NSE"},
-        cookies=cookie,
+        headers=cookie,
     )
 
     assert created.status_code == 201
@@ -244,26 +244,26 @@ def test_add_read_and_delete_round_trip(
     assert item["symbol"] == "INFY"
     assert item["name"] == "Infosys"
     assert item["exchange"] == "NSE"
-    # A new row starts at zero until the quote cache knows the symbol.
-    assert item["ltp"] == 0
-    assert item["dayChangePct"] == 0
+    # A new row has no price until the quote cache knows the symbol.
+    assert item["ltp"] is None
+    assert item["dayChangePct"] is None
     assert item["__v"] == 0
     assert item["createdAt"].endswith("Z")
     assert count_watchlist(session_factory, user.id) == 1
 
     market_instrument_factory(symbol="INFY", ltp=1500.25, day_change_pct=0.5)
 
-    listed = client.get("/api/watchlist", cookies=cookie).json()
+    listed = client.get("/api/watchlist", headers=cookie).json()
     assert len(listed) == 1
     assert listed[0]["_id"] == item["_id"]
     assert listed[0]["ltp"] == 1500.25
     assert listed[0]["dayChangePct"] == 0.5
 
-    deleted = client.delete(f"/api/watchlist/{item['_id']}", cookies=cookie)
+    deleted = client.delete(f"/api/watchlist/{item['_id']}", headers=cookie)
     assert deleted.status_code == 204
     assert deleted.content == b""
     assert count_watchlist(session_factory, user.id) == 0
-    assert client.get("/api/watchlist", cookies=cookie).json() == []
+    assert client.get("/api/watchlist", headers=cookie).json() == []
 
 
 def test_duplicate_symbol_is_409_for_one_user_but_allowed_for_another(
@@ -271,15 +271,15 @@ def test_duplicate_symbol_is_409_for_one_user_but_allowed_for_another(
 ):
     user = insert_user(session_factory)
     other = insert_user(session_factory, username="other", email="other@example.com")
-    cookie = {"token": make_token(user.id)}
+    cookie = {"Cookie": "token=" + make_token(user.id)}
 
     assert (
-        client.post("/api/watchlist", json={"symbol": "INFY"}, cookies=cookie).status_code
+        client.post("/api/watchlist", json={"symbol": "INFY"}, headers=cookie).status_code
         == 201
     )
 
     duplicate = client.post(
-        "/api/watchlist", json={"symbol": "INFY", "name": "Other"}, cookies=cookie
+        "/api/watchlist", json={"symbol": "INFY", "name": "Other"}, headers=cookie
     )
     assert duplicate.status_code == 409
     assert duplicate.json() == {"message": "Already in watchlist"}
@@ -289,7 +289,7 @@ def test_duplicate_symbol_is_409_for_one_user_but_allowed_for_another(
     other_add = client.post(
         "/api/watchlist",
         json={"symbol": "INFY"},
-        cookies={"token": make_token(other.id)},
+        headers={"Cookie": "token=" + make_token(other.id)},
     )
     assert other_add.status_code == 201
     assert count_watchlist(session_factory, user.id) == 1
@@ -298,21 +298,21 @@ def test_duplicate_symbol_is_409_for_one_user_but_allowed_for_another(
 
 def test_add_validates_the_symbol(client, session_factory, make_token):
     user = insert_user(session_factory)
-    cookie = {"token": make_token(user.id)}
+    cookie = {"Cookie": "token=" + make_token(user.id)}
 
     bad = client.post(
-        "/api/watchlist", json={"symbol": "bad symbol!"}, cookies=cookie
+        "/api/watchlist", json={"symbol": "bad symbol!"}, headers=cookie
     )
     assert bad.status_code == 400
     assert bad.json() == {"message": "Invalid symbol"}
 
-    missing = client.post("/api/watchlist", json={}, cookies=cookie)
+    missing = client.post("/api/watchlist", json={}, headers=cookie)
     assert missing.status_code == 400
     assert missing.json() == {"message": "Invalid symbol"}
 
     # A leading ^ is allowed for index tickers, and exchange defaults to NSE.
     index = client.post(
-        "/api/watchlist", json={"symbol": "^NSEI", "name": "NIFTY 50"}, cookies=cookie
+        "/api/watchlist", json={"symbol": "^NSEI", "name": "NIFTY 50"}, headers=cookie
     )
     assert index.status_code == 201
     assert index.json()["exchange"] == "NSE"
@@ -322,10 +322,10 @@ def test_add_falls_back_to_the_symbol_when_name_is_missing(
     client, session_factory, make_token
 ):
     user = insert_user(session_factory)
-    cookie = {"token": make_token(user.id)}
+    cookie = {"Cookie": "token=" + make_token(user.id)}
 
     body = client.post(
-        "/api/watchlist", json={"symbol": "INFY"}, cookies=cookie
+        "/api/watchlist", json={"symbol": "INFY"}, headers=cookie
     ).json()
 
     # The column is NOT NULL, so the route stores the symbol (design F10).
@@ -340,13 +340,13 @@ def test_add_rejects_any_exchange_other_than_nse(
     client, session_factory, make_token
 ):
     user = insert_user(session_factory)
-    cookie = {"token": make_token(user.id)}
+    cookie = {"Cookie": "token=" + make_token(user.id)}
 
     for exchange in ("BSE", "nse", "NSE "):
         response = client.post(
             "/api/watchlist",
             json={"symbol": "INFY", "exchange": exchange},
-            cookies=cookie,
+            headers=cookie,
         )
         assert response.status_code == 400
         assert response.json() == {"message": "Unsupported exchange"}
@@ -373,7 +373,7 @@ def test_duplicate_race_maps_the_unique_constraint_to_409(
     response = client.post(
         "/api/watchlist",
         json={"symbol": "INFY"},
-        cookies={"token": make_token(user.id)},
+        headers={"Cookie": "token=" + make_token(user.id)},
     )
 
     assert response.status_code == 409
@@ -392,22 +392,22 @@ def test_delete_is_always_204_and_never_touches_another_users_row(
     insert_watchlist(
         session_factory, other.id, symbol="TCS", watchlist_id=theirs
     )
-    cookie = {"token": make_token(user.id)}
+    cookie = {"Cookie": "token=" + make_token(user.id)}
 
-    first = client.delete(f"/api/watchlist/{mine}", cookies=cookie)
+    first = client.delete(f"/api/watchlist/{mine}", headers=cookie)
     assert first.status_code == 204
     assert first.content == b""
     assert count_watchlist(session_factory, user.id) == 0
 
     # Deleting again still 204.
-    assert client.delete(f"/api/watchlist/{mine}", cookies=cookie).status_code == 204
+    assert client.delete(f"/api/watchlist/{mine}", headers=cookie).status_code == 204
 
     # A non-owned row is a no-op with the same 204.
-    assert client.delete(f"/api/watchlist/{theirs}", cookies=cookie).status_code == 204
+    assert client.delete(f"/api/watchlist/{theirs}", headers=cookie).status_code == 204
     assert count_watchlist(session_factory, other.id) == 1
 
     # A malformed id matches no row instead of raising (design D13).
-    malformed = client.delete("/api/watchlist/not-an-object-id", cookies=cookie)
+    malformed = client.delete("/api/watchlist/not-an-object-id", headers=cookie)
     assert malformed.status_code == 204
     assert malformed.content == b""
 
@@ -445,7 +445,7 @@ def test_nova_watchlist_reads_the_users_rows_in_order(
 
     assert snapshot["data"] == [
         {"symbol": "INFY", "ltp": 1500.25, "dayChangePct": 0.5},
-        {"symbol": "TCS", "ltp": 0, "dayChangePct": 0},
+        {"symbol": "TCS", "ltp": None, "dayChangePct": None},
     ]
     assert snapshot["summary"].startswith("Watchlist 2 symbols")
     assert "INFY" in snapshot["summary"]

@@ -45,7 +45,7 @@ def test_lookup_returns_the_documented_contract(client, make_token, user_id, ser
     serve_quote(_row())
 
     response = client.get(
-        "/api/instruments/lookup/infy", cookies={"token": make_token(user_id)}
+        "/api/instruments/lookup/infy", headers={"Cookie": "token=" + make_token(user_id)}
     )
 
     assert response.status_code == 200
@@ -65,13 +65,13 @@ def test_lookup_falls_back_to_short_name_then_symbol(
     serve_quote(_row(longName=None))
 
     body = client.get(
-        "/api/instruments/lookup/INFY", cookies={"token": make_token(user_id)}
+        "/api/instruments/lookup/INFY", headers={"Cookie": "token=" + make_token(user_id)}
     ).json()
     assert body["name"] == "INFOSYS LTD"
 
     serve_quote(_row(longName=None, shortName=None))
     body = client.get(
-        "/api/instruments/lookup/INFY", cookies={"token": make_token(user_id)}
+        "/api/instruments/lookup/INFY", headers={"Cookie": "token=" + make_token(user_id)}
     ).json()
     # `symbol` here is the request's own value, not the uppercased copy.
     assert body["name"] == "INFY"
@@ -84,7 +84,7 @@ def test_lookup_omits_fields_yahoo_does_not_supply(client, make_token, user_id, 
     serve_quote(row)
 
     body = client.get(
-        "/api/instruments/lookup/INFY", cookies={"token": make_token(user_id)}
+        "/api/instruments/lookup/INFY", headers={"Cookie": "token=" + make_token(user_id)}
     ).json()
 
     assert "changePct" not in body
@@ -95,7 +95,7 @@ def test_lookup_is_404_for_an_unknown_symbol(client, make_token, user_id, serve_
     serve_quote(None)
 
     response = client.get(
-        "/api/instruments/lookup/NOTAREALSYMBOL", cookies={"token": make_token(user_id)}
+        "/api/instruments/lookup/NOTAREALSYMBOL", headers={"Cookie": "token=" + make_token(user_id)}
     )
 
     assert response.status_code == 404
@@ -107,7 +107,7 @@ def test_lookup_is_404_when_yahoo_returns_no_price(client, make_token, user_id, 
     serve_quote(_row(regularMarketPrice=0))
 
     response = client.get(
-        "/api/instruments/lookup/INFY", cookies={"token": make_token(user_id)}
+        "/api/instruments/lookup/INFY", headers={"Cookie": "token=" + make_token(user_id)}
     )
 
     assert response.status_code == 404
@@ -118,7 +118,7 @@ def test_detail_returns_the_extended_quote(client, make_token, user_id, serve_qu
     source_time = datetime(2026, 12, 11, 8, 0, tzinfo=timezone.utc)
     serve_quote(_row(regularMarketTime=source_time.timestamp()))
 
-    response = client.get("/api/instruments/infy", cookies={"token": make_token(user_id)})
+    response = client.get("/api/instruments/infy", headers={"Cookie": "token=" + make_token(user_id)})
 
     assert response.status_code == 200
     assert response.json() == {
@@ -147,7 +147,7 @@ def test_detail_omits_missing_fields_rather_than_nulling_them(
     del row["regularMarketVolume"]
     serve_quote(row)
 
-    body = client.get("/api/instruments/INFY", cookies={"token": make_token(user_id)}).json()
+    body = client.get("/api/instruments/INFY", headers={"Cookie": "token=" + make_token(user_id)}).json()
 
     assert "week52High" not in body
     assert "volume" not in body
@@ -158,7 +158,7 @@ def test_detail_keeps_a_zero_volume(client, make_token, user_id, serve_quote):
     """An index has volume 0; that is a value, not a missing one."""
     serve_quote(_row(symbol="^NSEI", regularMarketVolume=0))
 
-    body = client.get("/api/instruments/^NSEI", cookies={"token": make_token(user_id)}).json()
+    body = client.get("/api/instruments/^NSEI", headers={"Cookie": "token=" + make_token(user_id)}).json()
 
     assert body["volume"] == 0
 
@@ -167,7 +167,7 @@ def test_detail_is_404_for_an_unknown_symbol(client, make_token, user_id, serve_
     serve_quote(None)
 
     response = client.get(
-        "/api/instruments/NOTAREALSYMBOL", cookies={"token": make_token(user_id)}
+        "/api/instruments/NOTAREALSYMBOL", headers={"Cookie": "token=" + make_token(user_id)}
     )
 
     assert response.status_code == 404
@@ -180,7 +180,7 @@ def test_detail_is_404_when_the_provider_fails(client, make_token, user_id, monk
 
     monkeypatch.setattr("api.routes.instruments.fetch_quote_row", explode)
 
-    response = client.get("/api/instruments/INFY", cookies={"token": make_token(user_id)})
+    response = client.get("/api/instruments/INFY", headers={"Cookie": "token=" + make_token(user_id)})
 
     # Express's try/catch has no re-raise, so a provider error is a 404 too.
     assert response.status_code == 404

@@ -1,7 +1,10 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { tradingDay } from "./account.js";
 import { cn } from "./utils";
+import { isUsablePrice } from "@/features/dashboard/quotes/quoteMerge";
 
 export function fmtMoney(v, opts = {}) {
+  if (v == null) return "Unavailable";
   const decimals = opts.decimals ?? 2;
   const s = Math.abs(v).toLocaleString("en-IN", {
     minimumFractionDigits: decimals,
@@ -12,6 +15,7 @@ export function fmtMoney(v, opts = {}) {
 }
 
 export function fmtPct(v) {
+  if (v == null) return "Unavailable";
   return `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(2)}%`;
 }
 
@@ -68,14 +72,14 @@ export function fmtDate(v) {
 
 // True when the date falls on today's calendar date.
 export function isToday(v) {
-  return new Date(v).toDateString() === new Date().toDateString();
+  return tradingDay(v) === tradingDay(new Date());
 }
 
 export function PnlValue({ value, pct, className, size = "sm" }) {
   return (
     <span className={cn("num inline-flex items-baseline gap-2", toneClass(value), className)}>
       <span className={size === "lg" ? "text-2xl" : ""}>{fmtMoney(value, { sign: true })}</span>
-      {pct !== undefined && (
+      {pct != null && (
         <span className={size === "lg" ? "text-sm" : "text-[11px] opacity-70"}>{fmtPct(pct)}</span>
       )}
     </span>
@@ -250,7 +254,7 @@ export function SortableHead({ columns, sort, dir, onSort }) {
 /* The biggest absolute day movers, for a page's insight card. */
 export function topMovers(rows, n = 3) {
   return rows
-    .slice()
+    .filter((r) => r.dayChangePct != null)
     .sort((a, b) => Math.abs(b.dayChangePct) - Math.abs(a.dayChangePct))
     .slice(0, n)
     .map((r) => ({ symbol: r.symbol, dayChangePct: r.dayChangePct }));
@@ -287,6 +291,9 @@ export function rowFromPosition(p) {
 
 /* Check SL/target inputs; returns an error message or null. */
 export function validateExits({ sl, tp, ltp, isLong }) {
+  if ((sl > 0 || tp > 0) && !isUsablePrice(ltp)) {
+    return "A market price is needed to validate your exit rules";
+  }
   if (sl > 0 && tp > 0) {
     // stop on the losing side, target on the winning side
     const ordered = isLong ? sl < tp : sl > tp;
@@ -312,6 +319,7 @@ export function validateExits({ sl, tp, ltp, isLong }) {
 /* Preview of gain/loss under the SL/TP inputs. */
 export function ExitPreview({ sl, tp, isLong, refPrice, ltp, qty }) {
   if (sl <= 0 && tp <= 0) return null;
+  if (!isUsablePrice(ltp)) return null;
   // positive diff = gain, negative = loss (direction depends on long/short)
   const signed = (diff) => (diff < 0 ? "−" : "+") + fmtMoney(Math.abs(diff));
   const slDiff = isLong ? sl - refPrice : refPrice - sl;
@@ -350,6 +358,9 @@ export function ExitPreview({ sl, tp, isLong, refPrice, ltp, qty }) {
 
 export function holdingMetrics(h) {
   const invested = h.qty * h.avgPrice;
+  if (!isUsablePrice(h.ltp)) {
+    return { invested, value: null, pnl: null, pnlPct: null };
+  }
   const value = h.qty * h.ltp;
   const pnl = value - invested;
   const pnlPct = invested ? (pnl / invested) * 100 : 0;
@@ -366,28 +377,28 @@ function dayChangeRupees(h) {
 // Kept in sync with calculate_portfolio_summary in api/portfolio_math.py.
 export function portfolioSummary(holdings) {
   const invested = holdings.reduce((s, h) => s + h.qty * h.avgPrice, 0);
-  const value = holdings.reduce((s, h) => s + h.qty * h.ltp, 0);
-  const dayPnl = holdings.reduce((s, h) => s + dayChangeRupees(h), 0);
+  const priced = holdings.filter((h) => isUsablePrice(h.ltp));
+  const unpricedCount = holdings.length - priced.length;
+  const hasValuation = priced.length > 0 || unpricedCount === 0;
+  const pricedCost = priced.reduce((s, h) => s + h.qty * h.avgPrice, 0);
+  const value = priced.reduce((s, h) => s + h.qty * h.ltp, 0);
+  const dayPnl = priced.reduce((s, h) => s + dayChangeRupees(h), 0);
 
   // what these same holdings were worth at yesterday's close
   const prevValue = value - dayPnl;
 
   return {
     invested,
-    value,
-    pnl: value - invested,
-    pnlPct: invested ? ((value - invested) / invested) * 100 : 0,
-    dayPnl,
-    dayPnlPct: prevValue !== 0 ? (dayPnl / prevValue) * 100 : 0,
+    unpricedCount,
+    value: hasValuation ? value : null,
+    pnl: hasValuation ? value - pricedCost : null,
+    pnlPct: hasValuation && pricedCost ? ((value - pricedCost) / pricedCost) * 100 : null,
+    dayPnl: hasValuation ? dayPnl : null,
+    dayPnlPct: hasValuation && prevValue ? (dayPnl / prevValue) * 100 : null,
   };
 }
 
-export function positionPnl(p) {
-  const dir = p.side === "LONG" ? 1 : -1;
-  const pnl = (p.ltp - p.entry) * p.qty * dir;
-  const pnlPct = ((p.ltp - p.entry) / p.entry) * 100 * dir;
-  return { pnl, pnlPct };
-}
+export { positionPnl } from "./account.js";
 
 /* ---------- chart colours ---------- */
 

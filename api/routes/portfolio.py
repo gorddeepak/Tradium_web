@@ -59,14 +59,15 @@ def portfolio_history(
             "invested": (
                 float(snapshot.invested) + float(snapshot.mis_invested or 0)
             )
-            if snapshot.invested
+            if snapshot.unpriced_count is not None or snapshot.invested or snapshot.mis_invested
             else None,
+            "unpricedCount": snapshot.unpriced_count,
         }
         for snapshot in snapshots
     ]
 
     # Today's live point: holdings plus open MIS legs, always shown.
-    holdings_value, holdings_invested, mis_value, mis_invested = portfolio_totals(
+    holdings_value, holdings_invested, mis_value, mis_invested, unpriced_count = portfolio_totals(
         session, user_id
     )
     live_value = float(holdings_value + mis_value)
@@ -79,11 +80,13 @@ def portfolio_history(
                 "label": today_label,
                 "value": live_value,
                 "invested": live_invested,
+                "unpricedCount": unpriced_count,
             }
         )
     else:
         # Today's snapshot already exists — overwrite it with the freshest live value.
         series[-1]["value"] = live_value
         series[-1]["invested"] = live_invested
+        series[-1]["unpricedCount"] = unpriced_count
 
     return series

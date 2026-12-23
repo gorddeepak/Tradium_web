@@ -18,7 +18,7 @@ def test_database_error_returns_generic_500():
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.get(
             "/api/holdings",
-            cookies={"token": _valid_token()},
+            headers={"Cookie": "token=" + _valid_token()},
         )
 
     assert response.status_code == 500
@@ -34,3 +34,14 @@ def _valid_token():
     from api.tests.conftest import TEST_SECRET
 
     return jwt.encode({"id": "64b7f1c2a1b2c3d4e5f60718"}, TEST_SECRET, algorithm="HS256")
+
+
+def test_auth_hides_internal_errors(monkeypatch, book_client, book_user, make_token):
+    def fail(*args):
+        raise RuntimeError("private database detail")
+
+    monkeypatch.setattr("api.routes.auth.full_user", fail)
+    book_client.cookies.set("token", make_token(book_user))
+    response = book_client.get("/api/auth/me")
+    assert response.status_code == 500
+    assert response.json() == {"message": "Something went wrong"}

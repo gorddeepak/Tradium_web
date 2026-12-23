@@ -696,13 +696,12 @@ def test_an_older_source_time_does_not_overwrite_a_newer_quote(
     _, after_older = _quote(postgres_session_factory, "RELIANCE")
     assert after_older.ltp == Decimal("1202.8000")
 
-    # A missing provider time refreshes the displayed price but clears the
-    # canonical source time, because it cannot be attached to a provider time.
+    # Untimed prices cannot displace a timestamped quote.
     rows["RELIANCE.NS"] = _row(regularMarketPrice=1210.0)
     sync.sync_quotes(postgres_session_factory)
     _, after_null = _quote(postgres_session_factory, "RELIANCE")
-    assert after_null.ltp == Decimal("1210.0000")
-    assert after_null.source_time is None
+    assert after_null.ltp == after_older.ltp
+    assert after_null.source_time == after_older.source_time
 
 
 def test_a_provider_failure_does_not_clear_the_cache(

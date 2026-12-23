@@ -52,7 +52,7 @@ def test_a_missing_cookie_is_closed_with_policy_violation(client):
 
 
 def test_an_invalid_token_is_closed_with_policy_violation(client, make_token):
-    token = make_token("0123456789abcdef01234567", secret="not-the-secret")
+    token = make_token("0123456789abcdef01234567", secret="not-the-secret-for-unit-tests-only")
 
     with connect(client, token) as socket:
         with pytest.raises(WebSocketDisconnect) as closed:

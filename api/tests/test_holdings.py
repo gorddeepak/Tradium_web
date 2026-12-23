@@ -17,7 +17,7 @@ def test_returns_only_the_cookie_users_holdings(
     book_holding_factory(book_user, symbol="INFY", name="Infosys", created_at=late)
     book_holding_factory(other, symbol="TCS", name="Tata Consultancy")
 
-    response = book_client.get("/api/holdings", cookies={"token": _token(book_user)})
+    response = book_client.get("/api/holdings", headers={"Cookie": "token=" + _token(book_user)})
 
     assert response.status_code == 200
     symbols = [holding["symbol"] for holding in response.json()]
@@ -33,7 +33,7 @@ def test_user_id_from_query_or_body_is_ignored(
 
     response = book_client.get(
         f"/api/holdings?user={other}&userId={other}",
-        cookies={"token": _token(book_user)},
+        headers={"Cookie": "token=" + _token(book_user)},
     )
 
     assert response.status_code == 200
@@ -56,7 +56,7 @@ def test_response_shape_and_joined_quote(
     )
 
     body = book_client.get(
-        "/api/holdings", cookies={"token": _token(book_user)}
+        "/api/holdings", headers={"Cookie": "token=" + _token(book_user)}
     ).json()
 
     assert len(body) == 1
@@ -90,22 +90,23 @@ def test_response_shape_and_joined_quote(
     assert type(row["_id"]) is str and len(row["_id"]) == 24
 
 
-def test_missing_quote_and_instrument_fall_back_to_zero(
+def test_missing_quote_leaves_mark_unavailable(
     book_client, book_user, book_holding_factory
 ):
     book_holding_factory(book_user, symbol="RELIANCE")
 
     row = book_client.get(
-        "/api/holdings", cookies={"token": _token(book_user)}
+        "/api/holdings", headers={"Cookie": "token=" + _token(book_user)}
     ).json()[0]
 
-    assert row["ltp"] == 0
-    assert row["dayChangePct"] == 0
+    assert row["ltp"] is None
+    assert row["dayChangePct"] is None
+    assert row["avgPrice"] > 0
     assert row["sector"] == ""
 
 
 def test_empty_holdings_returns_empty_list(book_client, book_user):
-    response = book_client.get("/api/holdings", cookies={"token": _token(book_user)})
+    response = book_client.get("/api/holdings", headers={"Cookie": "token=" + _token(book_user)})
     assert response.status_code == 200
     assert response.json() == []
 
@@ -119,7 +120,7 @@ def test_timestamps_are_utc_with_milliseconds(
     book_holding_factory(book_user, created_at=moment)
 
     holding = book_client.get(
-        "/api/holdings", cookies={"token": _token(book_user)}
+        "/api/holdings", headers={"Cookie": "token=" + _token(book_user)}
     ).json()[0]
     assert holding["createdAt"] == "2026-01-02T03:04:05.006Z"
 
@@ -128,7 +129,7 @@ def test_malformed_user_id_in_token_matches_no_rows(book_client):
     # The PostgreSQL ids are text: a malformed token id is not a cast error,
     # it simply owns no rows. This replaces the old Mongoose CastError -> 500.
     token = jwt.encode({"id": "not-an-object-id"}, TEST_SECRET, algorithm="HS256")
-    response = book_client.get("/api/holdings", cookies={"token": token})
+    response = book_client.get("/api/holdings", headers={"Cookie": "token=" + token})
     assert response.status_code == 200
     assert response.json() == []
 

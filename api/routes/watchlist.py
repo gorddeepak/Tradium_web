@@ -1,15 +1,4 @@
-"""Port of server/routes/watchlistRoutes.js, now backed by PostgreSQL.
-
-The Express routes are:
-    router.get("/", protect, ...)        // GET /api/watchlist
-    router.post("/", protect, ...)       // POST /api/watchlist
-    router.delete("/:id", protect, ...)  // DELETE /api/watchlist/:id
-
-Phase 3B3 moves the collection from MongoDB to the `watchlists` table. The
-table stores no prices, so the read joins `instruments` and `latest_quotes`
-to keep the legacy `ltp` / `dayChangePct` response fields. `price_sync` still
-owns the quote cache.
-"""
+"""User watchlists with prices joined from the shared quote cache."""
 
 import re
 
@@ -22,7 +11,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -42,7 +31,7 @@ SYMBOL_PATTERN = re.compile(r"[\^A-Z0-9&-]{1,20}")
 SUPPORTED_EXCHANGE = "NSE"
 
 
-def watchlist_item(item: Watchlist, ltp=0, day_change_pct=0, source_time=None) -> dict:
+def watchlist_item(item: Watchlist, ltp=None, day_change_pct=None, source_time=None) -> dict:
     """The legacy document shape, with quote fields supplied by the caller."""
     return {
         "_id": item.id,
@@ -50,8 +39,8 @@ def watchlist_item(item: Watchlist, ltp=0, day_change_pct=0, source_time=None) -
         "symbol": item.symbol,
         "name": item.name,
         "exchange": item.exchange,
-        "ltp": to_json_value(ltp),
-        "dayChangePct": to_json_value(day_change_pct),
+        "ltp": to_json_value(ltp) if ltp else None,
+        "dayChangePct": to_json_value(day_change_pct) if ltp else None,
         "sourceTime": to_json_value(source_time),
         "createdAt": to_json_value(item.created_at),
         "updatedAt": to_json_value(item.updated_at),
@@ -67,8 +56,8 @@ def list_watchlist(
     rows = session.execute(
         select(
             Watchlist,
-            func.coalesce(LatestQuote.ltp, 0),
-            func.coalesce(LatestQuote.day_change_pct, 0),
+            LatestQuote.ltp,
+            LatestQuote.day_change_pct,
             LatestQuote.source_time,
         )
         .outerjoin(Instrument, Instrument.symbol == Watchlist.symbol)

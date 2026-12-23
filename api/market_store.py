@@ -1,7 +1,6 @@
 """PostgreSQL persistence and reads for instruments and latest quotes.
 
-Phase 3B2 moves the canonical market cache out of MongoDB's ``marketquotes``
-collection. Market sync owns the 53-symbol universe; price sync may add
+Market sync owns the 53-symbol universe; price sync may add
 book-only instruments (``in_market_universe = false``) for symbols held or
 ordered but outside that universe.
 
@@ -179,6 +178,8 @@ def _quote_row(entry, instrument_id, now, full_row):
         "updated_at": now,
         "source_time": provider_source_time(row.get("regularMarketTime")),
     }
+    if not full_row and provider_decimal(row.get("regularMarketChange")) is not None:
+        values["day_change"] = _quantized(row["regularMarketChange"], 4)
     if full_row:
         values.update(
             {
@@ -202,10 +203,11 @@ def _upsert_quotes(session, quote_rows, full_row):
         "updated_at": statement.excluded.updated_at,
         "source_time": statement.excluded.source_time,
     }
+    if "day_change" in quote_rows[0]:
+        set_values["day_change"] = statement.excluded.day_change
     if full_row:
         set_values.update(
             {
-                "day_change": statement.excluded.day_change,
                 "prev_close": statement.excluded.prev_close,
                 "volume": statement.excluded.volume,
                 # The cookie-free fallback carries no market cap, and a missing
@@ -225,7 +227,6 @@ def _upsert_quotes(session, quote_rows, full_row):
         index_elements=[LatestQuote.instrument_id],
         set_=set_values,
         where=or_(
-            statement.excluded.source_time.is_(None),
             LatestQuote.source_time.is_(None),
             statement.excluded.source_time >= LatestQuote.source_time,
         ),
@@ -295,9 +296,7 @@ def persist_price_quotes(session_factory, entries, now=None):
     """Upsert price-sync instruments and the fields price sync owns.
 
     A symbol outside the universe gets a book-only instrument. Existing
-    instruments keep their metadata and ``in_market_universe`` value. Only
-    ``ltp``, ``day_change_pct``, ``source_time`` and ``updated_at`` are written,
-    so the richer market-sync columns survive a price tick.
+    instruments keep their metadata. Update prices, supplied changes and timestamps.
     """
     unique = _unique_entries(entries)
     valid = [entry for entry in unique if is_usable_quote(entry["row"])]
@@ -319,7 +318,10 @@ def persist_price_quotes(session_factory, entries, now=None):
                 _quote_row(entry, ids[entry["symbol"]], now, full_row=False)
                 for entry in valid
             ]
-            _upsert_quotes(session, quote_rows, full_row=False)
+            # Insert rows with the same supplied columns together.
+            for present in (True, False):
+                batch = [row for row in quote_rows if ("day_change" in row) == present]
+                _upsert_quotes(session, batch, full_row=False)
 
     return len(quote_rows)
 

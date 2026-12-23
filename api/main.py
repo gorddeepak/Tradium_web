@@ -118,6 +118,9 @@ def create_app() -> FastAPI:
         # One upstream Yahoo connection for the process, off by default. The
         # service starts its own thread, seeds the cache from latest_quotes and
         # flushes pending ticks on shutdown.
+        from .jobs.price_sync import match_ticks
+
+        quote_service.match_ticks = match_ticks if app.state.price_sync else None
         quote_service.start(
             get_session_factory() if live_quotes_enabled() else None
         )

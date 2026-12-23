@@ -8,7 +8,8 @@ export function useTableRows(rows, { query, filter, sort, dir, pnlKey, zeroIsGai
     const filtered = rows.filter((r) => {
       const matches = !q || r.symbol.toLowerCase().includes(q) || r.name.toLowerCase().includes(q);
       const isGainer = zeroIsGainer ? r[pnlKey] >= 0 : r[pnlKey] > 0;
-      const side = filter === "all" || (filter === "gainers" ? isGainer : r[pnlKey] < 0);
+      const side = filter === "all" ||
+        (r[pnlKey] != null && (filter === "gainers" ? isGainer : r[pnlKey] < 0));
       return matches && side;
     });
     // slice() so the sort never mutates the caller's array.

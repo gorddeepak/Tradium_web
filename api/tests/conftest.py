@@ -39,7 +39,7 @@ from api.postgres.models import (  # noqa: E402
 )
 from api.postgres.session import get_session  # noqa: E402
 
-TEST_SECRET = "test-secret-not-a-real-key"
+TEST_SECRET = "test-secret-not-a-real-key-for-unit-tests-only"
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "").strip()
 
 

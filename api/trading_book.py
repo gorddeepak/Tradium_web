@@ -17,7 +17,7 @@ from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from .portfolio_math import mis_components
+from .portfolio_math import has_price, mis_components
 from .postgres.models import (
     Fund,
     Holding,
@@ -141,8 +141,8 @@ def derived_fund_totals(session: Session, user_id: str):
         ).where(
             Order.user_id == user_id,
             Order.status == "OPEN",
-            Order.is_exit.is_(False),
             or_(Order.side == "BUY", Order.product == "MIS"),
+            or_(Order.is_exit.is_(False), Order.product == "CNC"),
         )
     )
     mis_margin = session.scalar(
@@ -183,7 +183,7 @@ def holding_rows(session: Session, user_id: str):
             Holding.exchange,
             Holding.qty,
             Holding.avg_price,
-            func.coalesce(LatestQuote.ltp, 0),
+            LatestQuote.ltp,
             func.coalesce(LatestQuote.day_change_pct, 0),
         )
         .outerjoin(Instrument, Instrument.symbol == Holding.symbol)
@@ -199,8 +199,8 @@ def holding_rows(session: Session, user_id: str):
             "exchange": exchange,
             "qty": qty,
             "avgPrice": avg_price,
-            "ltp": ltp,
-            "dayChangePct": day_change_pct,
+            "ltp": ltp if has_price(ltp) else None,
+            "dayChangePct": day_change_pct if has_price(ltp) else None,
         }
         for symbol, name, exchange, qty, avg_price, ltp, day_change_pct in rows
     ]
@@ -210,8 +210,7 @@ def position_rows(session: Session, user_id: str, product=None):
     """The user's positions with the cached quote, as legacy-shaped dicts.
 
     ``product`` narrows the read to one product (``MIS`` for the margin and
-    portfolio-value readers). A position stores no price, so ``ltp`` is joined
-    from ``latest_quotes`` and is 0 when the symbol has no quote yet.
+    portfolio-value readers). A position's mark comes from the latest quote.
     """
     statement = (
         select(
@@ -220,7 +219,7 @@ def position_rows(session: Session, user_id: str, product=None):
             Position.product,
             Position.qty,
             Position.entry,
-            func.coalesce(LatestQuote.ltp, 0),
+            LatestQuote.ltp,
         )
         .outerjoin(Instrument, Instrument.symbol == Position.symbol)
         .outerjoin(LatestQuote, LatestQuote.instrument_id == Instrument.id)
@@ -237,7 +236,7 @@ def position_rows(session: Session, user_id: str, product=None):
             "product": row_product,
             "qty": qty,
             "entry": entry,
-            "ltp": ltp,
+            "ltp": ltp if has_price(ltp) else None,
         }
         for symbol, side, row_product, qty, entry, ltp in session.execute(statement)
     ]
@@ -246,7 +245,8 @@ def position_rows(session: Session, user_id: str, product=None):
 def portfolio_totals(session: Session, user_id: str):
     """Portfolio value and cost basis from PostgreSQL, as ``Decimal``.
 
-    Returns ``(value, invested, mis_value, mis_invested)``: holdings plus the
+    Returns holding and MIS values and cost bases plus the unpriced row count.
+    Holdings plus the
     open MIS legs, which is the whole-account view the portfolio chart and the
     daily snapshot both show. ``/api/portfolio/history``'s live point and
     ``api/jobs/portfolio_snapshot.py`` call this, so the chart and the stored
@@ -254,7 +254,7 @@ def portfolio_totals(session: Session, user_id: str):
     """
     holdings = holding_rows(session, user_id)
     value = sum(
-        (holding["qty"] * holding["ltp"] for holding in holdings), Decimal(0)
+        (h["qty"] * h["ltp"] for h in holdings if has_price(h["ltp"])), Decimal(0)
     )
     invested = sum(
         (holding["qty"] * holding["avgPrice"] for holding in holdings), Decimal(0)
@@ -262,7 +262,8 @@ def portfolio_totals(session: Session, user_id: str):
 
     mis_positions = position_rows(session, user_id, "MIS")
     mis_value, mis_invested = mis_components(mis_positions)
-    return value, invested, mis_value, mis_invested
+    unpriced_count = sum(not has_price(row["ltp"]) for row in holdings + mis_positions)
+    return value, invested, mis_value, mis_invested, unpriced_count
 
 
 def refund_blocked_cash(session: Session, order: Order, now):
@@ -279,7 +280,7 @@ def refund_blocked_cash(session: Session, order: Order, now):
     )
 
 
-def cancel_open_exits(session: Session, *, user_id, symbol, exchange, product, now, side=None):
+def cancel_open_exits(session: Session, *, user_id, symbol, exchange, product, now, side=None, exclude_id=None, remaining=None):
     """Cancel open exits and refund cash where it was reserved."""
     statement = update(Order).where(
         Order.user_id == user_id,
@@ -289,6 +290,10 @@ def cancel_open_exits(session: Session, *, user_id, symbol, exchange, product, n
         Order.is_exit.is_(True),
         Order.status == "OPEN",
     )
+    if exclude_id is not None:
+        statement = statement.where(Order.id != exclude_id)
+    if remaining is not None:
+        statement = statement.where(Order.qty > remaining)
     if side is not None:
         statement = statement.where(Order.side == side)
     rows = session.scalars(
@@ -320,8 +325,8 @@ def holding_document(holding, ltp=0, day_change_pct=0, sector=""):
         "exchange": holding.exchange,
         "qty": holding.qty,
         "avgPrice": holding.avg_price,
-        "ltp": ltp,
-        "dayChangePct": day_change_pct,
+        "ltp": ltp if has_price(ltp) else None,
+        "dayChangePct": day_change_pct if has_price(ltp) else None,
         "sector": sector,
         "createdAt": holding.created_at,
         "updatedAt": holding.updated_at,
@@ -340,7 +345,7 @@ def position_document(position, ltp=0):
         "product": position.product,
         "qty": position.qty,
         "entry": position.entry,
-        "ltp": ltp,
+        "ltp": ltp if has_price(ltp) else None,
         "createdAt": position.created_at,
         "updatedAt": position.updated_at,
         "__v": position.version,

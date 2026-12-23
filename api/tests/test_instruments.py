@@ -37,7 +37,7 @@ def _search(client, make_token, user_id, query):
     return client.get(
         "/api/instruments/search",
         params={"q": query},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     ).json()
 
 
@@ -90,10 +90,10 @@ def test_an_instrument_without_a_quote_is_still_searchable(
 
 
 def test_empty_query_returns_empty_list(client, make_token, user_id):
-    token_cookie = {"token": make_token(user_id)}
+    token_cookie = {"Cookie": "token=" + make_token(user_id)}
 
-    assert client.get("/api/instruments/search", cookies=token_cookie).json() == []
-    assert client.get("/api/instruments/search", params={"q": "   "}, cookies=token_cookie).json() == []
+    assert client.get("/api/instruments/search", headers=token_cookie).json() == []
+    assert client.get("/api/instruments/search", params={"q": "   "}, headers=token_cookie).json() == []
 
 
 def test_relevance_order_then_symbol(

@@ -70,14 +70,19 @@ pointing a production build at a deployed backend.
 
 ## How trading works here
 
-- **Products:** `CNC` (delivery) and `MIS` (intraday, squared off by day end)
+- **Products:** `CNC` (delivery) and `MIS` (intraday). Close MIS positions manually
+  with Square off or set stop-loss and target exits. Tradium does not automatically
+  close positions at the end of the session.
 - **Order types:** MARKET fills at the server-side Yahoo price; LIMIT / SL /
-  SL-M rest as OPEN until the price sync crosses them
+  SL-M wait for a qualifying quote timestamped at or after order acceptance.
+  When both live quotes and trading jobs are enabled, each flush checks
+  accepted market-hours ticks in arrival order. The one-minute price job
+  provides fallback matching. Crossings during feed gaps can still be missed.
 - **Funds and shares are enforced atomically** — a buy debit, a sell share
   check, and a square-off all run in one PostgreSQL transaction, so two racing
   requests can't double-spend
-- **Bracket exits:** stop-loss / target orders attach to a position; settling
-  one cancels its sibling automatically
+- **Bracket exits** attach to delivery purchases and MIS entries. Filling one
+  cancels its sibling. Manual delivery sales cancel oversized exits.
 
 ## Layout
 

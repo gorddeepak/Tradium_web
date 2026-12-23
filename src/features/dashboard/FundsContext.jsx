@@ -1,31 +1,14 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useMemo } from "react";
+import { useApiData } from "./hooks/useApiData";
 import { getFunds } from "@/services/api";
 
 /* One shared funds state for the whole dashboard — a trade updates every corner. */
 const FundsContext = createContext();
 
 export const FundsProvider = ({ children }) => {
-  const [funds, setFunds] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const refresh = useCallback(async () => {
-    const data = await getFunds();
-    setFunds(data);
-    return data;
-  }, []);
-
-  useEffect(() => {
-    refresh()
-      .catch(setError)
-      .finally(() => setLoading(false));
-  }, [refresh]);
-
-  return (
-    <FundsContext.Provider value={{ funds, loading, error, refresh }}>
-      {children}
-    </FundsContext.Provider>
-  );
+  const { data: funds, setData: setFunds, loading, error, refresh } = useApiData(getFunds, null, 30000);
+  const value = useMemo(() => ({ funds, setFunds, loading, error, refresh }), [funds, setFunds, loading, error, refresh]);
+  return <FundsContext.Provider value={value}>{children}</FundsContext.Provider>;
 };
 
 export const useFunds = () => useContext(FundsContext);

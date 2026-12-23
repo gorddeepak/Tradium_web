@@ -1,3 +1,4 @@
+import { DataError } from "@/features/dashboard/components/DataError";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useMatch, useNavigate } from "react-router-dom";
 import { Plus, X } from "lucide-react";
@@ -15,7 +16,7 @@ import { Sparkline } from "@/components/ui/Sparkline";
 /* Watchlist rail + instrument detail via <Outlet />. PageInsight lives here
    (not in the pane) so its AI call fires once per visit, not per symbol click. */
 export default function WatchlistPage() {
-  const { watchlist, loading, add, remove, flashes } = useWatchlist();
+  const { watchlist, loading, add, remove, flashes, error: watchlistError } = useWatchlist();
   const [draft, setDraft] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const { results: suggestions, loading: searching } = useInstrumentSearch(draft);
@@ -27,8 +28,8 @@ export default function WatchlistPage() {
   const selected = match?.params.symbol ?? null;
   const navigate = useNavigate();
 
-  const advancing = watchlist.filter((w) => (w.dayChangePct ?? 0) >= 0).length;
-  const declining = watchlist.length - advancing;
+  const advancing = watchlist.filter((w) => w.dayChangePct != null && w.dayChangePct >= 0).length;
+  const declining = watchlist.filter((w) => w.dayChangePct < 0).length;
   const selectedTracked = watchlist.some((w) => w.symbol === selected);
 
   /* Shared add lookup for the form and the prompt; returns whether it added. */
@@ -84,6 +85,7 @@ export default function WatchlistPage() {
   }, [loading, selected, watchlist, navigate]);
 
   /* Block on the list fetch so the rail's counters don't flash zeroes. */
+  if (watchlistError) return <DataError />;
   if (loading) {
     return (
       <main className="p-8">
@@ -218,9 +220,9 @@ export default function WatchlistPage() {
                         flashes[w._id]?.dir === "down" && "price-flash-down"
                       )}
                     >
-                      <span className="num text-[12px]">{fmtMoney(w.ltp ?? 0)}</span>
-                      <span className={cn("num text-[10px]", toneClass(w.dayChangePct ?? 0))}>
-                        {fmtPct(w.dayChangePct ?? 0)}
+                      <span className="num text-[12px]">{fmtMoney(w.ltp)}</span>
+                      <span className={cn("num text-[10px]", toneClass(w.dayChangePct))}>
+                        {fmtPct(w.dayChangePct)}
                       </span>
                     </span>
                   </NavLink>

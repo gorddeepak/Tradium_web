@@ -1,11 +1,12 @@
+import { DataError } from "@/features/dashboard/components/DataError";
+import { accountSummary } from "@/utils/account";
 import { Link } from "react-router-dom";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import {
   TD, TD_R, TH, TH_ROW,
   InstrumentCell, MetricReadout, PnlValue, RangePills, SectionHeading, Sunken,
-  fmtMoney, fmtPct, isToday, StatusPill, toneClass, holdingMetrics, portfolioSummary, positionPnl,
+  fmtMoney, fmtPct, isToday, StatusPill, toneClass, holdingMetrics, portfolioSummary,
 } from "@/utils/tradiumUtils";
-import { PerformanceChart } from "@/features/dashboard/components/PerformanceChart";
 import { AllocationDonut } from "@/features/dashboard/components/AllocationDonut";
 import { TableShell } from "@/features/dashboard/components/TableShell";
 import { useHoldings } from "@/features/dashboard/hooks/useHoldings";
@@ -22,38 +23,35 @@ import { ROUTES } from "@/pages/routes/routes";
 import { cn } from "@/utils/utils";
 import PageInsight from "@/features/assistant/components/PageInsight";
 
+const PerformanceChart = lazy(() => import("../components/PerformanceChart"));
 const ranges = ["1D", "1W", "1M", "1Y", "ALL"];
 
 export default function DashboardHome() {
   const [range, setRange] = useState("1M");
-  const { holdings, loading: holdingsLoading } = useHoldings();
-  const { orders, loading: ordersLoading } = useOrders();
-  const { positions, loading: positionsLoading } = usePositions();
-  const { watchlist, loading: watchlistLoading } = useWatchlist();
+  const { holdings, loading: holdingsLoading, error: holdingsError } = useHoldings();
+  const { orders, loading: ordersLoading, error: ordersError } = useOrders();
+  const { positions, loading: positionsLoading, error: positionsError } = usePositions();
+  const { watchlist, loading: watchlistLoading, error: watchlistError } = useWatchlist();
   const sparkHistory = useSparkHistory(watchlist);
-  const { funds, loading: fundsLoading } = useFunds();
-  const { series, loading: seriesLoading } = usePortfolioHistory(range);
+  const { funds, loading: fundsLoading, error: fundsError } = useFunds();
+  const { series, loading: seriesLoading, error: portfoliohistoryError } = usePortfolioHistory(range);
   const briefingLoading = ordersLoading || positionsLoading || watchlistLoading || fundsLoading;
 
   const portfolio = useMemo(() => portfolioSummary(holdings), [holdings]);
 
-  /* Headline row: misPnl covers open MIS legs, cash covers the funds account,
-     netWorth covers everything. */
-  const misPnl = positions.reduce((sum, p) => sum + positionPnl(p).pnl, 0);
-  const misInvested = positions.reduce((sum, p) => sum + p.qty * p.entry, 0);
-  const cash = (funds?.available ?? 0) + (funds?.usedMargin ?? 0);
-  const netWorth = portfolio.value + cash + misPnl;
+  const { cash, netWorth, unpricedCount, hasValuation, misInvested, misPnl, missing } =
+    accountSummary(portfolio, positions, funds);
 
   /* Whole-account P&L against the combined cost base. */
-  const overallPnl = portfolio.pnl + misPnl;
+  const overallPnl = hasValuation ? (portfolio.pnl ?? 0) + misPnl : null;
   const totalInvested = portfolio.invested + misInvested;
-  const overallPct = totalInvested ? (overallPnl / totalInvested) * 100 : 0;
+  const overallPct = !unpricedCount && totalInvested ? (overallPnl / totalInvested) * 100 : null;
 
   // Today's P&L covers both books: holdings since yesterday's close plus open MIS legs.
-  const todayPnl = portfolio.dayPnl + misPnl;
+  const todayPnl = hasValuation ? (portfolio.dayPnl ?? 0) + misPnl : null;
   /* Yesterday's whole-account value: holdings at close, MIS legs at entry. */
   const prevWholeValue = portfolio.value - portfolio.dayPnl + misInvested;
-  const todayPnlPct = prevWholeValue ? (todayPnl / prevWholeValue) * 100 : 0;
+  const todayPnlPct = !unpricedCount && prevWholeValue ? (todayPnl / prevWholeValue) * 100 : null;
 
   const topHoldings = useMemo(
     () => [...holdings].sort((a, b) => b.qty * b.ltp - a.qty * a.ltp).slice(0, 4),
@@ -63,15 +61,17 @@ export default function DashboardHome() {
 
   /* Not enough history yet: hold the latest value flat. Same whole-account
      numbers as the card — MIS legs contribute qty × entry to invested. */
-  const flatValue = series[0]?.value ?? 0;
+  const flatPoint = series[0];
+  const flatValue = flatPoint?.value ?? null;
   const flatInvested = portfolio.invested + misInvested;
   const flatSeries = [
-    { label: "", value: flatValue, invested: flatInvested },
-    { label: "", value: flatValue, invested: flatInvested },
+    { label: "", value: flatValue, invested: flatInvested, unpricedCount: flatPoint?.unpricedCount },
+    { label: "", value: flatValue, invested: flatInvested, unpricedCount: flatPoint?.unpricedCount },
   ];
 
   /* Mirrors the loaded layout so nothing jumps when the data lands. */
-  if (holdingsLoading) return (
+  if (holdingsError || positionsError || ordersError || fundsError || watchlistError || portfoliohistoryError) return <DataError />;
+  if (holdingsLoading || positionsLoading || fundsLoading) return (
     <main className="mx-auto max-w-[1440px] px-6 py-8">
       <div className="mb-10 flex flex-wrap items-end justify-between gap-8">
         <div className="space-y-2">
@@ -130,7 +130,7 @@ export default function DashboardHome() {
             tone={todayPnl}
             /* Single whole-account % — no split sub-line, so the units match
                the Overall card. */
-            sub={fmtPct(todayPnlPct)}
+            sub={todayPnlPct == null ? undefined : fmtPct(todayPnlPct)}
             hint="Holdings' move since the previous close, plus mark-to-market P&L of open MIS positions, as a % of yesterday's whole-account value"
           />
           {/* Whole-account P&L: holdings + open MIS, % against the combined
@@ -139,7 +139,9 @@ export default function DashboardHome() {
             label="Overall P&L"
             value={fmtMoney(overallPnl, { sign: true })}
             tone={overallPnl}
-            sub={`${fmtPct(overallPct)} on ${fmtMoney(totalInvested, { decimals: 0 })} invested`}
+            sub={overallPct == null
+              ? `${fmtMoney(totalInvested, { decimals: 0 })} invested`
+              : `${fmtPct(overallPct)} on ${fmtMoney(totalInvested, { decimals: 0 })} invested`}
             hint="Unrealized P&L on holdings plus mark-to-market P&L of open MIS positions, as a % of the combined cost base"
           />
           <MetricReadout
@@ -150,6 +152,11 @@ export default function DashboardHome() {
           />
         </div>
       </header>
+      {unpricedCount > 0 && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Partial valuation · {unpricedCount} unpriced holdings or positions excluded from market totals.
+        </p>
+      )}
 
       <div className="grid grid-cols-12 gap-8">
         <div className="col-span-12 space-y-8 lg:col-span-8">
@@ -163,13 +170,13 @@ export default function DashboardHome() {
               </div>
               <RangePills values={ranges} active={range} onChange={setRange} />
             </div>
-            {seriesLoading ? (
-              <div className="skeleton-shimmer h-[320px] w-full rounded-lg" />
-            ) : series.length < 2 ? (
-              <PerformanceChart data={flatSeries} up={true} />
-            ) : (
-              <PerformanceChart data={series} up={overallPnl >= 0} />
-            )}
+            <Suspense fallback={<div className="skeleton-shimmer h-[320px]" />}>
+              {seriesLoading ? (
+                <div className="skeleton-shimmer h-[320px]" />
+              ) : (
+                <PerformanceChart data={series.length < 2 ? flatSeries : series} up={overallPnl >= 0} />
+              )}
+            </Suspense>
           </Sunken>
 
           <section className="animate-entry [animation-delay:200ms]">
@@ -203,7 +210,7 @@ export default function DashboardHome() {
                     </td>
                     <td className={TD_R}>{h.qty}</td>
                     <td className={TD_R}>{fmtMoney(h.avgPrice)}</td>
-                    <td className={TD_R}>{fmtMoney(h.ltp)}</td>
+                    <td className={TD_R} title={h.sourceTime ? `Quote as of ${new Date(h.sourceTime).toLocaleString("en-IN")}` : undefined}>{fmtMoney(h.ltp)}</td>
                     <td className={TD_R}><PnlValue value={m.pnl} pct={m.pnlPct} /></td>
                     <td className={TD_R}>
                       <Button
@@ -224,23 +231,24 @@ export default function DashboardHome() {
             page="dashboard"
             data={briefingLoading ? null : {
               username: user?.username,
+              unpricedCount,
               portfolioValue: portfolio.value,
               dayPnl: portfolio.dayPnl,
               dayPnlPct: portfolio.dayPnlPct,
               overallPnl: portfolio.pnl,
-              misPnl: misPnl,
+              misPnl: positions.length && missing === positions.length ? null : misPnl,
               misInvested: misInvested,
               totalInvested: totalInvested,
               netWorth: netWorth,
               cash: cash,
               topMovers: topHoldings
-                .slice()
+                .filter((h) => h.dayChangePct != null)
                 .sort((a, b) => Math.abs(b.dayChangePct ?? 0) - Math.abs(a.dayChangePct ?? 0))
                 .slice(0, 3)
                 .map(h => ({ symbol: h.symbol, dayChangePct: h.dayChangePct })),
               ordersToday: orders.filter(o => isToday(o.createdAt)).length,
-              watchlistTopMover: watchlist.length
-                ? watchlist.slice().sort((a, b) => Math.abs(b.dayChangePct) - Math.abs(a.dayChangePct))[0]
+              watchlistTopMover: watchlist.some(w => w.dayChangePct != null)
+                ? watchlist.filter(w => w.dayChangePct != null).sort((a, b) => Math.abs(b.dayChangePct) - Math.abs(a.dayChangePct))[0]
                 : null,
               availableMargin: funds?.available ?? 0,
             }}

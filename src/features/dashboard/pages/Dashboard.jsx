@@ -4,10 +4,10 @@ import TopBar from "@/features/dashboard/components/TopBar";
 import SiteFooter from "@/features/dashboard/components/SiteFooter";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import AssistantPanel from "@/features/assistant/components/AssistantPanel";
-import { useAssistant } from "@/features/assistant/AssistantContext";
+import { AssistantProvider, useAssistant } from "@/features/assistant/AssistantContext";
 import { QuoteProvider } from "@/features/dashboard/quotes/QuoteContext";
 
-const Dashboard = () => {
+function DashboardContent() {
   const { isOpen, setIsOpen } = useAssistant();
 
   return (
@@ -27,6 +27,8 @@ const Dashboard = () => {
       </div>
     </QuoteProvider>
   );
-};
+}
 
-export default Dashboard;
+export default function Dashboard() {
+  return <AssistantProvider><DashboardContent /></AssistantProvider>;
+}

@@ -1,20 +1,6 @@
-"""Port of server/routes/authRoutes.js and server/controllers/authController.js.
-
-The Express routes are:
-    router.post("/signup", authLimiter, signup)  // POST /api/auth/signup
-    router.post("/login", authLimiter, login)    // POST /api/auth/login
-    router.post("/logout", logout)               // POST /api/auth/logout
-    router.get("/me", protect, getMe)            // GET  /api/auth/me
-
-The controller catches its own errors and answers with a `error` field, which
-the central handler does not, so these handlers reproduce that envelope.
-
-User identity lives in PostgreSQL. The `require_user` dependency and 24-hex
-user ids keep the shape the frontend already expects.
-"""
+"""Authentication and session cookies."""
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response
-from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -35,11 +21,6 @@ COOKIE_MAX_AGE = 7 * 24 * 60 * 60  # 7 days, in seconds
 def cookie_secure() -> bool:
     """The controller's `isProduction`: only NODE_ENV=production sets Secure."""
     return get_settings().node_env == "production"
-
-
-def server_error(err: Exception) -> JSONResponse:
-    """The auth controller's own 500 body, which includes the raw message."""
-    return JSONResponse(status_code=500, content={"message": "Server error", "error": str(err)})
 
 
 def set_token_cookie(response: Response, token: str) -> None:
@@ -82,49 +63,43 @@ def signup(
     email = payload.get("email")
     password = payload.get("password")
 
-    try:
-        if not username or not email or not password:
-            raise HTTPException(
-                status_code=400,
-                detail="Username, email and password are required",
-            )
-        if not isinstance(password, str) or len(password) < 8:
-            raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-
-        if session.scalar(select(User.id).where(User.email == email)) is not None:
-            raise HTTPException(status_code=400, detail="User already exists")
-        if session.scalar(select(User.id).where(User.username == username)) is not None:
-            raise HTTPException(status_code=400, detail="User already exists")
-
-        now = utcnow()
-        user = User(
-            id=new_id(),
-            username=username,
-            email=email,
-            password_hash=hash_password(password),
-            created_at=now,
-            updated_at=now,
-            version=0,
+    if not username or not email or not password:
+        raise HTTPException(
+            status_code=400,
+            detail="Username, email and password are required",
         )
-        session.add(user)
-        try:
-            session.commit()
-        except IntegrityError:
-            # The pre-checks are only a fast path; the unique constraints close
-            # the race between two concurrent signups.
-            session.rollback()
-            raise HTTPException(status_code=400, detail="User already exists")
+    if not isinstance(password, str) or len(password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
 
-        set_token_cookie(response, create_token(user.id))
-        return {
-            "message": "Signup successful",
-            "user": compact_user(user),
-        }
-    except HTTPException:
-        raise
-    except Exception as err:  # mirrors the controller's catch-all
+    if session.scalar(select(User.id).where(User.email == email)) is not None:
+        raise HTTPException(status_code=400, detail="User already exists")
+    if session.scalar(select(User.id).where(User.username == username)) is not None:
+        raise HTTPException(status_code=400, detail="User already exists")
+
+    now = utcnow()
+    user = User(
+        id=new_id(),
+        username=username,
+        email=email,
+        password_hash=hash_password(password),
+        created_at=now,
+        updated_at=now,
+        version=0,
+    )
+    session.add(user)
+    try:
+        session.commit()
+    except IntegrityError:
+        # The pre-checks are only a fast path; the unique constraints close
+        # the race between two concurrent signups.
         session.rollback()
-        return server_error(err)
+        raise HTTPException(status_code=400, detail="User already exists")
+
+    set_token_cookie(response, create_token(user.id))
+    return {
+        "message": "Signup successful",
+        "user": compact_user(user),
+    }
 
 
 @router.post("/api/auth/login")
@@ -137,23 +112,18 @@ def login(
     email = payload.get("email")
     password = payload.get("password")
 
-    try:
-        if not email or not password:
-            raise HTTPException(status_code=400, detail="Email and password are required")
+    if not email or not password:
+        raise HTTPException(status_code=400, detail="Email and password are required")
 
-        user = session.scalar(select(User).where(User.email == email))
-        if user is None or not verify_password(password, user.password_hash):
-            raise HTTPException(status_code=401, detail="Invalid credentials")
+    user = session.scalar(select(User).where(User.email == email))
+    if user is None or not verify_password(password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
 
-        set_token_cookie(response, create_token(user.id))
-        return {
-            "message": "Login successful",
-            "user": compact_user(user),
-        }
-    except HTTPException:
-        raise
-    except Exception as err:  # mirrors the controller's catch-all
-        return server_error(err)
+    set_token_cookie(response, create_token(user.id))
+    return {
+        "message": "Login successful",
+        "user": compact_user(user),
+    }
 
 
 @router.post("/api/auth/logout")
@@ -173,14 +143,9 @@ def get_me(
     user_id: str = Depends(require_user),
     session: Session = Depends(get_session),
 ):
-    try:
-        # A malformed or missing id simply matches no row: 404, not a 500.
-        user = session.get(User, user_id)
-        if user is None:
-            raise HTTPException(status_code=404, detail="User not found")
+    # A malformed or missing id simply matches no row: 404, not a 500.
+    user = session.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
 
-        return {"user": full_user(user)}
-    except HTTPException:
-        raise
-    except Exception as err:  # mirrors the controller's catch-all
-        return server_error(err)
+    return {"user": full_user(user)}

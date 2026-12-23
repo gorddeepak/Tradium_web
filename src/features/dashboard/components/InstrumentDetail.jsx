@@ -1,3 +1,4 @@
+import { DataError } from "./DataError";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -31,10 +32,10 @@ export function InstrumentDetail() {
 
 function InstrumentTicket({ symbol, range, setRange }) {
   const { instrument, candles, candlesError, instrumentLoading, candlesLoading } = useInstrument(symbol, range);
-  const { funds, refresh: refreshFunds } = useFunds();
-  const { holdings, refresh: refreshHoldings } = useHoldings();
+  const { funds, error: fundsError, refresh: refreshFunds } = useFunds();
+  const { holdings, error: holdingsError, refresh: refreshHoldings } = useHoldings();
   // feeds the "Your position" strip
-  const { positions } = usePositions();
+  const { positions, error: positionsError, refresh: refreshPositions } = usePositions();
 
   const [side, setSide] = useState("BUY");
   const [orderType, setOrderType] = useState("MARKET");
@@ -48,6 +49,7 @@ function InstrumentTicket({ symbol, range, setRange }) {
   const [confirming, setConfirming] = useState(false);
 
   // Rendered inside the pane, so the watchlist rail stays.
+  if (fundsError || holdingsError || positionsError) return <DataError />;
   if (instrumentLoading) {
     return (
       <div className="space-y-6">
@@ -86,8 +88,10 @@ function InstrumentTicket({ symbol, range, setRange }) {
 
   // The "Your position" strip, from both books.
   const holdingM = holding ? holdingMetrics(holding) : null;
-  const position = positions.find((p) => p.symbol === instrument.symbol) ?? null;
-  const positionM = position ? positionPnl(position) : null;
+  const legs = positions.filter((p) => p.symbol === instrument.symbol);
+  const allowExits = product !== "CNC" || side === "BUY";
+  const stop = allowExits ? Number(slTrigger) : 0;
+  const target = allowExits ? Number(tpPrice) : 0;
 
   const stats = [
     { label: "Open", value: fmtMoney(instrument.open) },
@@ -105,9 +109,10 @@ function InstrumentTicket({ symbol, range, setRange }) {
     if (!q || q <= 0) return toast.error("Enter a quantity greater than zero");
     if (orderType === "LIMIT" && !Number(limitPrice)) return toast.error("Enter a limit price");
     // bracket exits share their validation with ExitRulesDialog
+    if (!Number.isFinite(stop) || !Number.isFinite(target)) return toast.error("Invalid exit price");
     const problem = validateExits({
-      sl: Number(slTrigger) || 0,
-      tp: Number(tpPrice) || 0,
+      sl: stop,
+      tp: target,
       ltp: instrument.price,
       isLong: side === "BUY",
     });
@@ -129,13 +134,14 @@ function InstrumentTicket({ symbol, range, setRange }) {
         qty: q,
         price: execPrice,
         triggerPrice: 0,
-        slTrigger: Number(slTrigger) || 0,
-        tpPrice: Number(tpPrice) || 0,
+        slTrigger: stop,
+        tpPrice: target,
       });
       setConfirming(false);
       // refresh so every readout updates right away
-      refreshFunds().catch(() => {});
-      refreshHoldings().catch(() => {});
+      refreshFunds();
+      refreshHoldings();
+      refreshPositions();
       toast.success(`${side === "BUY" ? "Buy" : "Sell"} order placed for ${q} ${instrument.symbol}`, {
         description: `Estimated value ${fmtMoney(total)}`,
       });
@@ -167,7 +173,7 @@ function InstrumentTicket({ symbol, range, setRange }) {
       </header>
 
       {/* Your exposure to this symbol, one line per book. */}
-      {(holdingM || positionM) && (
+      {(holdingM || legs.length > 0) && (
         <div className="animate-entry space-y-1.5 rounded-xl border border-border bg-surface p-4 text-[12px] shadow-xs">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Your position</p>
           {holdingM && (
@@ -180,15 +186,16 @@ function InstrumentTicket({ symbol, range, setRange }) {
               <PnlValue value={holdingM.pnl} pct={holdingM.pnlPct} className="font-medium" />
             </div>
           )}
-          {positionM && (
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          {legs.map((position) => {
+            const positionM = positionPnl(position);
+            return <div key={position._id} className="flex flex-wrap items-baseline justify-between gap-x-4">
               <p className="text-muted-foreground">
                 MIS · {position.side} <span className="num">{position.qty}</span> @{" "}
                 <span className="num">{fmtMoney(position.entry)}</span> entry
               </p>
               <PnlValue value={positionM.pnl} pct={positionM.pnlPct} className="font-medium" />
-            </div>
-          )}
+            </div>;
+          })}
         </div>
       )}
 
@@ -210,7 +217,12 @@ function InstrumentTicket({ symbol, range, setRange }) {
             Chart unavailable right now.
           </div>
         ) : (
-          <CandleChart candles={candles} height={378} fitKey={`${symbol}-${range}`} />
+          <CandleChart
+            candles={candles}
+            latestPrice={instrument.price}
+            height={378}
+            fitKey={`${symbol}-${range}`}
+          />
         )}
       </Sunken>
 
@@ -325,51 +337,52 @@ function InstrumentTicket({ symbol, range, setRange }) {
               </div>
             </div>
 
-            {/* Optional SL/target exits; one firing cancels the other (OCO). */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="sl" className={FIELD_LABEL}>
-                  Stop-loss trigger <span className="font-normal normal-case">(optional)</span>
-                </label>
-                <Input
-                  id="sl"
-                  inputMode="decimal"
-                  placeholder="—"
-                  value={slTrigger}
-                  onChange={(e) => setSlTrigger(e.target.value.replace(/[^0-9.]/g, ""))}
-                  className="num"
-                />
-              </div>
-              <div>
-                <label htmlFor="tp" className={FIELD_LABEL}>
-                  Target price <span className="font-normal normal-case">(optional)</span>
-                </label>
-                <Input
-                  id="tp"
-                  inputMode="decimal"
-                  placeholder="—"
-                  value={tpPrice}
-                  onChange={(e) => setTpPrice(e.target.value.replace(/[^0-9.]/g, ""))}
-                  className="num"
-                />
-              </div>
-            </div>
+            {allowExits && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="sl" className={FIELD_LABEL}>
+                      Stop-loss trigger <span className="font-normal normal-case">(optional)</span>
+                    </label>
+                    <Input
+                      id="sl"
+                      inputMode="decimal"
+                      placeholder="—"
+                      value={slTrigger}
+                      onChange={(e) => setSlTrigger(e.target.value.replace(/[^0-9.]/g, ""))}
+                      className="num"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tp" className={FIELD_LABEL}>
+                      Target price <span className="font-normal normal-case">(optional)</span>
+                    </label>
+                    <Input
+                      id="tp"
+                      inputMode="decimal"
+                      placeholder="—"
+                      value={tpPrice}
+                      onChange={(e) => setTpPrice(e.target.value.replace(/[^0-9.]/g, ""))}
+                      className="num"
+                    />
+                  </div>
+                </div>
 
-            {/* Exits compare against avgPrice if held, else the live/limit price. */}
-            <ExitPreview
-              sl={Number(slTrigger) || 0}
-              tp={Number(tpPrice) || 0}
-              isLong={side === "BUY"}
-              refPrice={heldQty > 0
-                ? avgPrice
-                : orderType === "LIMIT" && Number(limitPrice)
-                ? Number(limitPrice)
-                : instrument.price}
-              ltp={instrument.price}
-              qty={Number(qty) || 0}
-            />
-
-            {/* Crossed exits are blocked at submit with a toast (see reviewOrder). */}
+                {/* Exits compare against avgPrice if held, else the live/limit price. */}
+                <ExitPreview
+                  sl={stop}
+                  tp={target}
+                  isLong={side === "BUY"}
+                  refPrice={heldQty > 0
+                    ? avgPrice
+                    : orderType === "LIMIT" && Number(limitPrice)
+                    ? Number(limitPrice)
+                    : instrument.price}
+                  ltp={instrument.price}
+                  qty={Number(qty) || 0}
+                />
+              </>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
               <div className="text-[12px]">
@@ -435,11 +448,11 @@ function InstrumentTicket({ symbol, range, setRange }) {
                 value: orderType === "MARKET" ? "Market" : `Limit @ ${fmtMoney(execPrice)}`,
               },
               { label: "Quantity", value: String(Number(qty) || 0) },
-              ...(Number(slTrigger) > 0
+              ...(stop > 0
                 ? [{ label: "Stop-loss", value: `triggers at ${fmtMoney(Number(slTrigger))}` }]
                 : []),
-              ...(Number(tpPrice) > 0
-                ? [{ label: "Target", value: `sells at ${fmtMoney(Number(tpPrice))}` }]
+              ...(target > 0
+                ? [{ label: "Target", value: `${side === "BUY" ? "sells" : "buys"} at ${fmtMoney(target)}` }]
                 : []),
               { label: "Estimated total", value: fmtMoney(total) },
               ...(product === "MIS"
@@ -493,7 +506,7 @@ function InstrumentTicket({ symbol, range, setRange }) {
             <button
               type="button"
               onClick={confirmOrder}
-              disabled={submitting || insufficientHoldings}
+              disabled={submitting || insufficientHoldings || insufficientFunds}
               className={cn(
                 "rounded-md px-4 py-2 text-[12px] font-semibold transition-transform active:scale-[0.99] disabled:opacity-50",
                 side === "BUY" ? "bg-accent text-accent-foreground" : "bg-foreground text-background"

@@ -201,13 +201,19 @@ gold_transactions = save_gold(gold_transactions, "gold_fact_transactions")
 
 # COMMAND ----------
 snapshot_window = Window.partitionBy("user_id").orderBy("snapshot_date")
+if "unpriced_count" in df_snapshots.columns:
+    df_snapshots = df_snapshots.withColumn("unpriced_count", F.col("unpriced_count").cast("int"))
+else:
+    df_snapshots = df_snapshots.withColumn("unpriced_count", F.lit(None).cast("int"))
 gold_snapshots = (df_snapshots.drop("created_at", "updated_at", "version", "_ingested_at", "_processed_at")
     .withColumnRenamed("id", "snapshot_id")
     .withColumnRenamed("value", "holdings_value")
     .withColumn("date_id", F.date_format("snapshot_date", "yyyyMMdd").cast("int"))
-    .withColumn("portfolio_value", F.col("holdings_value") + F.col("mis_value"))
+    .withColumn("portfolio_value", F.when(F.col("unpriced_count").isNull() | (F.col("unpriced_count") == 0),
+        F.col("holdings_value") + F.col("mis_value")))
     .withColumn("total_invested", F.col("invested") + F.col("mis_invested"))
-    .withColumn("snapshot_unrealized_pnl", F.col("portfolio_value") - F.col("total_invested"))
+    .withColumn("snapshot_unrealized_pnl", F.when(F.col("unpriced_count") == 0,
+        F.col("portfolio_value") - F.col("total_invested")))
     .withColumn("previous_value", F.lag("portfolio_value").over(snapshot_window))
     .withColumn("previous_date", F.lag("snapshot_date").over(snapshot_window))
     .withColumn("daily_value_change", F.when(F.datediff("snapshot_date", "previous_date") == 1,

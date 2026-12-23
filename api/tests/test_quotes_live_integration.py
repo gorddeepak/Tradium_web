@@ -250,9 +250,8 @@ def test_a_mock_tick_reaches_the_browser_and_postgresql(
         )
 
         row = read_quote(postgres_session_factory)
-        # Price sync owns these columns only; the richer market-sync fields
-        # (day change, previous close, volume) must survive the tick.
-        assert float(row.day_change) == 12.0
+        # Price and absolute change update together. The closing price and volume remain.
+        assert float(row.day_change) == 25.0
         assert float(row.prev_close) == 1388.0
         assert row.volume == 10000
         assert row.source_time is not None
@@ -325,7 +324,7 @@ def test_an_unauthenticated_browser_is_closed_while_the_feed_is_live(
 ):
     market_instrument_factory(symbol="INFY", ltp=1400.0)
     service, _connector = start_live_service()
-    token = make_token("0123456789abcdef01234567", secret="not-the-secret")
+    token = make_token("0123456789abcdef01234567", secret="not-the-secret-for-unit-tests-only")
     client.cookies.set("token", token)
 
     with client.websocket_connect("/api/quotes/stream?symbols=INFY") as browser:

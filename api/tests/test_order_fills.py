@@ -11,6 +11,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import func, select
 
+from api import order_engine
 from api.jobs import price_sync
 from api.order_engine import fill_order
 from api.postgres.models import Fund, Holding, Order, Position, Transaction
@@ -37,6 +38,7 @@ def _quotes(monkeypatch, mapping):
         return {ticker: mapping[ticker] for ticker in tickers if ticker in mapping}
 
     monkeypatch.setattr(price_sync, "fetch_quotes", fetch)
+    monkeypatch.setattr(price_sync, "fetch_sector", lambda symbol: "")
     return calls
 
 
@@ -100,6 +102,40 @@ def test_an_order_that_has_not_crossed_stays_open(
     with book_session_factory() as session:
         assert session.get(Order, order.id).status == "OPEN"
         assert session.scalar(select(func.count()).select_from(Holding)) == 0
+
+
+@pytest.mark.parametrize(
+    ("order_type", "price", "trigger", "quote_price"),
+    [("LIMIT", 100, 0, 99), ("SL", 110, 105, 106), ("SL-M", 106, 105, 106)],
+)
+def test_quotes_before_order_acceptance_cannot_trigger_or_fill(
+    book_session_factory, book_user, book_funds_factory, book_order_factory,
+    market_instrument_factory, monkeypatch, order_type, price, trigger, quote_price,
+):
+    book_funds_factory(book_user, available=0)
+    order = book_order_factory(
+        book_user, type=order_type, price=price, trigger_price=trigger,
+        created_at=NOW, updated_at=NOW,
+    )
+    market_instrument_factory(
+        symbol="INFY", ltp=quote_price, source_time=NOW - timedelta(seconds=1),
+    )
+
+    _run(book_session_factory, monkeypatch, {})
+
+    with book_session_factory() as session:
+        pending = session.get(Order, order.id)
+        assert (pending.status, pending.filled, pending.triggered_at) == ("OPEN", 0, None)
+    assert _holding(book_session_factory, book_user) is None
+
+    _run(book_session_factory, monkeypatch, {"INFY.NS": _row(quote_price)})
+
+    with book_session_factory() as session:
+        executed = session.get(Order, order.id)
+        assert executed.status == "EXECUTED"
+        assert executed.filled == order.qty
+        if order_type == "SL":
+            assert executed.triggered_at == NOW
 
 
 @pytest.mark.parametrize(
@@ -180,11 +216,16 @@ def test_limit_sell_credits_funds_and_records_the_settlement(
     assert settlement.amount == Decimal("500.00")  # (1500 - 1400) * 5
 
 
+@pytest.mark.parametrize(
+    ("fill_price", "available", "expected_cash"),
+    [(106, 30, 0), (98, 20, 30)],
+)
 def test_slm_fills_at_the_live_price_and_adjusts_the_blocked_cash(
-    book_session_factory, book_user, book_order_factory, book_funds_factory, monkeypatch
+    book_session_factory, book_user, book_order_factory, book_funds_factory,
+    monkeypatch, fill_price, available, expected_cash,
 ):
-    # 5 * 100 was blocked at placement; the fill at 106 needs 30 more.
-    book_funds_factory(book_user, available=0)
+    # The order already reserved 5 * 100. Both fill prices cross the stop.
+    book_funds_factory(book_user, available=available)
     order = book_order_factory(
         book_user,
         side="BUY",
@@ -192,16 +233,74 @@ def test_slm_fills_at_the_live_price_and_adjusts_the_blocked_cash(
         product="CNC",
         qty=5,
         price=100,
-        trigger_price=105,
+        trigger_price=97,
     )
 
-    _run(book_session_factory, monkeypatch, {"INFY.NS": _row(106.0)})
+    _run(book_session_factory, monkeypatch, {"INFY.NS": _row(fill_price)})
 
     with book_session_factory() as session:
         claimed = session.get(Order, order.id)
     assert claimed.status == "EXECUTED"
-    assert claimed.price == Decimal("106.0000")
-    assert _fund(book_session_factory, book_user).available == Decimal("-30.00")
+    assert claimed.filled == 5
+    assert claimed.price == Decimal(fill_price)
+    holding = _holding(book_session_factory, book_user)
+    assert holding.qty == 5
+    assert holding.avg_price == Decimal(fill_price)
+    assert _fund(book_session_factory, book_user).available == Decimal(expected_cash)
+
+
+def test_slm_rejects_when_the_price_gap_exceeds_free_cash(
+    book_session_factory, book_user, book_order_factory, book_funds_factory, monkeypatch
+):
+    book_funds_factory(book_user, available=29)
+    order = book_order_factory(
+        book_user, type="SL-M", price=100, trigger_price=105,
+        sl_trigger=95, tp_price=115, group_id="entry",
+    )
+
+    _run(book_session_factory, monkeypatch, {"INFY.NS": _row(106)})
+    _run(book_session_factory, monkeypatch, {"INFY.NS": _row(106)})
+
+    with book_session_factory() as session:
+        rejected = session.get(Order, order.id)
+        assert (rejected.status, rejected.filled, rejected.price) == (
+            "REJECTED", 0, Decimal(100)
+        )
+        assert session.scalar(select(func.count()).select_from(Order)) == 1
+    assert _holding(book_session_factory, book_user) is None
+    assert _fund(book_session_factory, book_user).available == Decimal(529)
+
+
+def test_slm_rolls_back_the_extra_debit_if_settlement_fails(
+    book_session_factory, book_user, book_order_factory, book_funds_factory, monkeypatch
+):
+    book_funds_factory(book_user, available=40)
+    order = book_order_factory(
+        book_user, type="SL-M", price=100, trigger_price=105,
+        sl_trigger=95, tp_price=115, group_id="entry",
+    )
+    transition = order_engine._transition
+    observed = []
+
+    def fail_after_transition(session, order, status, now, **changes):
+        transition(session, order, status, now, **changes)
+        session.flush()
+        cash = session.scalar(select(Fund.available).where(Fund.user_id == order.user_id))
+        observed.append((status, cash))
+        raise RuntimeError("simulated settlement failure")
+
+    monkeypatch.setattr(order_engine, "_transition", fail_after_transition)
+    _run(book_session_factory, monkeypatch, {"INFY.NS": _row(106)})
+
+    assert observed == [("EXECUTED", Decimal(10))]
+    with book_session_factory() as session:
+        pending = session.get(Order, order.id)
+        assert (pending.status, pending.filled, pending.price) == (
+            "OPEN", 0, Decimal(100)
+        )
+        assert session.scalar(select(func.count()).select_from(Order)) == 1
+    assert _holding(book_session_factory, book_user) is None
+    assert _fund(book_session_factory, book_user).available == Decimal(40)
 
 
 def test_slm_mis_exit_does_not_touch_the_blocked_cash_adjustment(
@@ -691,3 +790,47 @@ def test_settle_a_full_exit_deletes_the_position_row(
     with book_session_factory() as session:
         assert session.get(Position, position.id) is None
     assert _fund(book_session_factory, book_user).available == Decimal("180.00")
+
+
+def test_stream_crossing_survives_reversal_before_flush(
+    book_session_factory, book_user, book_order_factory, book_funds_factory, monkeypatch
+):
+    from api.quote_service import QuoteService
+
+    now = datetime(2026, 10, 26, 6, tzinfo=timezone.utc)
+    monkeypatch.setattr(price_sync, "utcnow", lambda: now)
+    book_funds_factory(book_user, available=50)
+    order = book_order_factory(book_user, type="SL-M", price=110, trigger_price=110, qty=1)
+    service = QuoteService(session_factory=book_session_factory, clock=lambda: now)
+    service.match_ticks = price_sync.match_ticks
+    for seconds, price in [(2, 115), (1, 104)]:
+        stamp = (now - timedelta(seconds=seconds)).timestamp() * 1000
+        assert service.handle_stream_quote(dict(id="INFY.NS", time=stamp, price=price))
+    assert service.flush() == 1
+    with book_session_factory() as session:
+        saved = session.get(Order, order.id)
+        assert saved.status == "EXECUTED"
+        assert saved.price == 115
+    assert _fund(book_session_factory, book_user).available == 45
+
+
+def test_first_crossing_wins_when_both_exits_cross_in_one_batch(
+    book_session_factory, book_user, book_holding_factory, book_order_factory, monkeypatch
+):
+    from api.quote_cache import CachedQuote
+
+    now = datetime(2026, 10, 26, 6, tzinfo=timezone.utc)
+    monkeypatch.setattr(price_sync, "utcnow", lambda: now)
+    book_holding_factory(book_user, symbol="INFY", qty=1, avg_price=100)
+    common = dict(side="SELL", qty=1, group_id="oco", is_exit=True)
+    stop = book_order_factory(book_user, type="SL-M", trigger_price=90, price=90, **common)
+    target = book_order_factory(book_user, type="LIMIT", price=110, **common)
+    ticks = [
+        CachedQuote("INFY", 112, 12, 12, now - timedelta(seconds=1), now, True),
+        CachedQuote("INFY", 89, -11, -11, now, now, True),
+    ]
+    price_sync.match_ticks(book_session_factory, ticks)
+    with book_session_factory() as session:
+        assert session.get(Order, target.id).status == "EXECUTED"
+        assert session.get(Order, stop.id).status == "CANCELLED"
+    assert _fund(book_session_factory, book_user).available == 110

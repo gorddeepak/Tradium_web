@@ -389,7 +389,7 @@ def test_me_returns_the_legacy_user_document(client, session_factory):
 def test_me_is_reachable_with_a_directly_issued_token(client, session_factory, make_token):
     user = insert_user(session_factory)
 
-    response = client.get("/api/auth/me", cookies={"token": make_token(user.id)})
+    response = client.get("/api/auth/me", headers={"Cookie": "token=" + make_token(user.id)})
 
     assert response.status_code == 200
     assert response.json()["user"]["_id"] == user.id
@@ -405,7 +405,7 @@ def test_me_requires_a_cookie(client):
 def test_me_returns_404_when_the_user_is_gone(client, make_token):
     response = client.get(
         "/api/auth/me",
-        cookies={"token": make_token("0123456789abcdef01234567")},
+        headers={"Cookie": "token=" + make_token("0123456789abcdef01234567")},
     )
 
     assert response.status_code == 404
@@ -414,7 +414,7 @@ def test_me_returns_404_when_the_user_is_gone(client, make_token):
 
 def test_me_returns_404_for_a_malformed_id(client, make_token):
     # Approved design D13/F6: a malformed id is a 404, not the old CastError 500.
-    response = client.get("/api/auth/me", cookies={"token": make_token("not-an-object-id")})
+    response = client.get("/api/auth/me", headers={"Cookie": "token=" + make_token("not-an-object-id")})
 
     assert response.status_code == 404
     assert response.json() == {"message": "User not found"}
@@ -425,7 +425,7 @@ def _expired_token(make_token, user_id):
 
 
 def _wrong_secret_token(make_token, user_id):
-    return make_token(user_id, secret="the-wrong-secret")
+    return make_token(user_id, secret="the-wrong-secret-for-unit-tests-only")
 
 
 def _missing_id_token():
@@ -449,7 +449,7 @@ def _missing_id_token():
     ],
 )
 def test_me_rejects_unusable_tokens(client, make_token, token_factory):
-    response = client.get("/api/auth/me", cookies={"token": token_factory(make_token)})
+    response = client.get("/api/auth/me", headers={"Cookie": "token=" + token_factory(make_token)})
 
     assert response.status_code == 401
     assert response.json() == {"message": "Invalid or expired token"}

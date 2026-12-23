@@ -18,7 +18,7 @@ def _token(user_id):
 
 
 def _cookie(user_id):
-    return {"token": _token(user_id)}
+    return {"Cookie": "token=" + _token(user_id)}
 
 
 def test_derived_margins_and_realized_pnl(
@@ -54,7 +54,7 @@ def test_derived_margins_and_realized_pnl(
         filled=10,
         price=100,
     )
-    # ignores: exit leg
+    # Legacy CNC buy exits reserve cash until cancellation.
     book_order_factory(
         book_user,
         status="OPEN",
@@ -81,7 +81,7 @@ def test_derived_margins_and_realized_pnl(
     book_transaction_factory(book_user, kind="DEPOSIT", amount="9999")  # ignored
     book_transaction_factory(other, kind="SETTLEMENT", amount="5000")
 
-    body = book_client.get("/api/funds", cookies=_cookie(book_user)).json()
+    body = book_client.get("/api/funds", headers=_cookie(book_user)).json()
 
     assert set(body) == {
         "_id",
@@ -97,16 +97,16 @@ def test_derived_margins_and_realized_pnl(
     }
     assert body["user"] == book_user
     assert body["available"] == 50000
-    assert body["blockedInOrders"] == 1100
+    assert body["blockedInOrders"] == 2100
     assert body["misMargin"] == 700
-    assert body["usedMargin"] == 1800
+    assert body["usedMargin"] == 2800
     assert body["realizedPnl"] == -250.5
 
 
 def test_creates_an_empty_funds_row_on_first_read(
     book_client, book_user, book_session_factory
 ):
-    response = book_client.get("/api/funds", cookies=_cookie(book_user))
+    response = book_client.get("/api/funds", headers=_cookie(book_user))
 
     assert response.status_code == 200
     body = response.json()
@@ -136,7 +136,7 @@ def test_transactions_are_newest_first_and_user_scoped(
     book_transaction_factory(other, kind="DEPOSIT", amount="999", created_at=newer)
 
     response = book_client.get(
-        "/api/funds/transactions", cookies=_cookie(book_user)
+        "/api/funds/transactions", headers=_cookie(book_user)
     )
 
     assert response.status_code == 200
@@ -149,7 +149,7 @@ def test_transactions_shape_and_empty(
     book_client, book_user, book_transaction_factory
 ):
     empty = book_client.get(
-        "/api/funds/transactions", cookies=_cookie(book_user)
+        "/api/funds/transactions", headers=_cookie(book_user)
     )
     assert empty.status_code == 200
     assert empty.json() == []
@@ -157,7 +157,7 @@ def test_transactions_shape_and_empty(
     book_transaction_factory(book_user, kind="DEPOSIT", amount="100")
 
     body = book_client.get(
-        "/api/funds/transactions", cookies=_cookie(book_user)
+        "/api/funds/transactions", headers=_cookie(book_user)
     ).json()
     assert len(body) == 1
     assert set(body[0]) == {
@@ -186,7 +186,7 @@ def test_deposit_creates_funds_row_and_transaction(
     response = book_client.post(
         "/api/funds/transactions",
         json={"kind": "DEPOSIT", "amount": 5000, "method": "UPI"},
-        cookies=cookie,
+        headers=cookie,
     )
 
     assert response.status_code == 201
@@ -210,7 +210,7 @@ def test_deposit_creates_funds_row_and_transaction(
     assert body["transaction"]["status"] == "COMPLETED"
 
     # The created row is visible through the funds read, value and ledger both.
-    assert book_client.get("/api/funds", cookies=cookie).json()["available"] == 5000
+    assert book_client.get("/api/funds", headers=cookie).json()["available"] == 5000
     with book_session_factory() as session:
         ledger = session.scalar(
             select(Transaction).where(Transaction.user_id == book_user)
@@ -227,7 +227,7 @@ def test_withdrawal_guards_the_balance(
     ok = book_client.post(
         "/api/funds/transactions",
         json={"kind": "WITHDRAWAL", "amount": "400"},
-        cookies=cookie,
+        headers=cookie,
     )
     assert ok.status_code == 201
     assert ok.json()["funds"]["available"] == 600
@@ -237,7 +237,7 @@ def test_withdrawal_guards_the_balance(
     too_much = book_client.post(
         "/api/funds/transactions",
         json={"kind": "WITHDRAWAL", "amount": 10000},
-        cookies=cookie,
+        headers=cookie,
     )
     assert too_much.status_code == 400
     assert too_much.json() == {"message": "Amount exceeds available balance"}
@@ -258,7 +258,7 @@ def test_withdrawal_without_a_funds_row_is_rejected(
     response = book_client.post(
         "/api/funds/transactions",
         json={"kind": "WITHDRAWAL", "amount": 100},
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 400
@@ -278,7 +278,7 @@ def test_transaction_validation_and_default_method(book_client, book_user):
         {"kind": "DEPOSIT", "amount": "abc"},
     ]:
         response = book_client.post(
-            "/api/funds/transactions", json=payload, cookies=cookie
+            "/api/funds/transactions", json=payload, headers=cookie
         )
         assert response.status_code == 400
         assert response.json() == {"message": "Invalid transaction"}
@@ -287,7 +287,7 @@ def test_transaction_validation_and_default_method(book_client, book_user):
     fallback = book_client.post(
         "/api/funds/transactions",
         json={"kind": "DEPOSIT", "amount": 100, "method": "Crypto"},
-        cookies=cookie,
+        headers=cookie,
     )
     assert fallback.json()["transaction"]["method"] == "Bank transfer"
 
@@ -296,9 +296,23 @@ def test_deposit_amount_is_rounded_to_paise(book_client, book_user):
     response = book_client.post(
         "/api/funds/transactions",
         json={"kind": "DEPOSIT", "amount": "100.005"},
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
     assert response.json()["funds"]["available"] == 100.01
     assert response.json()["transaction"]["amount"] == 100.01
+
+
+def test_invalid_cash_and_duplicate_submission(book_client, book_user):
+    book_client.headers.update(_cookie(book_user))
+    url = "/api/funds/transactions"
+    for amount in (True, 0.001, "NaN", "Infinity"):
+        assert book_client.post(url, json=dict(amount=amount, kind="DEPOSIT")).status_code == 400
+    payload = dict(kind="DEPOSIT", amount=100, requestId="e51c0943-82ed-4205-9fac-59dc37cfffa6")
+    first = book_client.post(url, json=payload)
+    assert first.status_code == 201
+    assert book_client.post(url, json=payload).json() == first.json()
+    assert book_client.post(url, json=dict(payload, amount=200)).status_code == 409
+    assert book_client.get("/api/funds").json()["available"] == 100
+    assert len(book_client.get(url).json()) == 1

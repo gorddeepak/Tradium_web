@@ -200,7 +200,7 @@ def test_upgrade_is_repeatable(migrated_database, alembic_config):
         )
         versions = connection.scalar(text("SELECT version_num FROM alembic_version"))
     assert version_count == 1
-    assert versions == "0002"
+    assert versions == "0003"
 
 
 def test_primary_keys_foreign_keys_and_uniques(migrated_database):

@@ -1,3 +1,4 @@
+import { DataError } from "@/features/dashboard/components/DataError";
 import { Link, useNavigate } from "react-router-dom";
 import { useMemo, useState } from "react";
 import {
@@ -41,7 +42,7 @@ function fmtLevel(v) {
 const fmtCap = fmtLargeNumber;
 
 export default function MarketsPage() {
-  const { indices, stocks, asOf, loading } = useMarketOverview();
+  const { indices, stocks, asOf, loading, error: marketoverviewError } = useMarketOverview();
   const navigate = useNavigate();
   const { sort, dir, toggle } = useSort("marketCap");
   const [query, setQuery] = useState("");
@@ -71,6 +72,7 @@ export default function MarketsPage() {
     navigate(ROUTES.instrument(symbol));
   }
 
+  if (marketoverviewError) return <DataError />;
   return (
     <PageShell loading={loading}>
       <PageHeader

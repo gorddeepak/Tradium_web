@@ -151,8 +151,10 @@ tables = {"users": df_users, "funds": df_funds, "instruments": df_instruments,
           "portfolio_snapshots": df_snapshots, "historical_prices": df_prices}
 
 # Common checks: required fields, unique IDs and valid timestamps.
+optional = {"latest_quotes": {"source_time"}, "orders": {"triggered_at"},
+            "portfolio_snapshots": {"unpriced_count"}}
 for name, df in tables.items():
-    required = [c for c in df.columns if c != "source_time"]
+    required = [c for c in df.columns if c not in optional.get(name, set())]
     assert df.filter(" OR ".join(f"`{c}` IS NULL" for c in required)).limit(1).count() == 0, f"{name}: missing required value"
     if "id" in df.columns:
         assert df.groupBy("id").count().filter("count > 1").limit(1).count() == 0, f"{name}: duplicate ID"

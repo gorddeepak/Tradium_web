@@ -1,33 +1,15 @@
-"""Port of server/routes/ordersRoutes.js, now backed by PostgreSQL.
-
-The Express routes are:
-    router.get("/", protect, ...)        // GET /api/orders
-    router.post("/", protect, ...)       // POST /api/orders
-    router.post("/exits", protect, ...)  // POST /api/orders/exits
-    router.delete("/:id", protect, ...)  // DELETE /api/orders/:id
-
-Phase 3C2 moves placement, exits and cancellation to the PostgreSQL book. Each
-write is one transaction guarded by the per-user advisory lock, so a debit,
-order insert, MARKET fill and bracket spawn either all commit or all roll back.
-"""
-
-from uuid import uuid4
+"""Place, cancel and settle orders under the per-user transaction lock."""
 
 from decimal import Decimal
+from uuid import uuid4
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import require_user
-from ..js_compat import (
-    format_inr,
-    is_falsy_number,
-    is_whole_number,
-    js_number,
-    js_number_or_zero,
-    number_text,
-)
+from ..js_compat import format_inr, number_text
+from ..validation import amount_field
 from ..market_data import fetch_quote
 from ..order_engine import create_exit_pair, fill_order
 from ..postgres.models import Holding, Order, Position
@@ -85,14 +67,7 @@ def place_order(
     order_type = body.get("type")
     product = body.get("product")
 
-    # Coerce to numbers so a string qty can't break the math.
-    qty_number = js_number(body.get("qty"))
-    price_number = js_number(body.get("price"))
-    trigger_number = js_number_or_zero(body.get("triggerPrice"))
-    sl_number = js_number_or_zero(body.get("slTrigger"))
-    tp_number = js_number_or_zero(body.get("tpPrice"))
-
-    if not symbol or not side or not order_type or not name:
+    if not all(isinstance(field, str) and field.strip() for field in (symbol, name, side, order_type)):
         raise HTTPException(
             status_code=400, detail="symbol, name, side and type are required"
         )
@@ -104,12 +79,20 @@ def place_order(
         )
     if product not in PRODUCTS:
         raise HTTPException(status_code=400, detail="product must be CNC or MIS")
-    if is_falsy_number(qty_number) or qty_number <= 0:
-        raise HTTPException(status_code=400, detail="Quantity must be greater than zero")
-    if not is_whole_number(qty_number):
-        raise HTTPException(status_code=400, detail="Quantity must be a whole number")
-    if (is_falsy_number(price_number) or price_number <= 0) and order_type != "MARKET":
-        raise HTTPException(status_code=400, detail="Price must be greater than zero")
+    quantity = amount_field(body.get("qty"), "Quantity must be greater than zero")
+    if quantity <= 0:
+        raise HTTPException(400, "Quantity must be greater than zero")
+    if quantity != int(quantity) or quantity > 2147483647:
+        raise HTTPException(400, "Quantity must be a whole number")
+    qty = int(quantity)
+    price = amount_field(body.get("price", 0), "Price must be greater than zero")
+    if not price and order_type != "MARKET":
+        raise HTTPException(400, "Price must be greater than zero")
+    trigger_price = amount_field(body.get("triggerPrice", 0))
+    sl_trigger = amount_field(body.get("slTrigger", 0))
+    tp_price = amount_field(body.get("tpPrice", 0))
+    if product == "CNC" and side == "SELL" and (sl_trigger or tp_price):
+        raise HTTPException(400, "Delivery sales cannot have attached exits")
 
     # The PostgreSQL book is NSE-only (schema constraint), so reject an
     # unsupported exchange explicitly instead of failing at the insert.
@@ -117,12 +100,6 @@ def place_order(
         exchange = SUPPORTED_EXCHANGE
     if exchange != SUPPORTED_EXCHANGE:
         raise HTTPException(status_code=400, detail="Unsupported exchange")
-
-    qty = int(qty_number)
-    price = quantize(decimal_from(price_number), PRICE)
-    trigger_price = quantize(decimal_from(trigger_number), PRICE)
-    sl_trigger = quantize(decimal_from(sl_number), PRICE)
-    tp_price = quantize(decimal_from(tp_number), PRICE)
 
     # MARKET orders fill at the live price; LIMIT/SL keep the client's price.
     exec_price = price
@@ -139,6 +116,12 @@ def place_order(
                 detail=f"No live price available for {symbol}, try again in a moment",
             )
         exec_price = quantize(decimal_from(quote["ltp"]), PRICE)
+
+    if qty * max(exec_price, trigger_price, sl_trigger, tp_price) >= 10**16:
+        raise HTTPException(400, "Order value too large")
+
+    if exec_price <= 0:
+        raise HTTPException(503, "No usable execution price")
 
     # A stop order needs a trigger to ever fire.
     if order_type in ("SL", "SL-M") and trigger_price <= 0:
@@ -246,10 +229,10 @@ def set_exits(
     position_id = body.get("positionId")
     if position_id is not None and (not isinstance(position_id, str) or not position_id):
         raise HTTPException(status_code=400, detail="Invalid positionId")
-    sl_trigger = quantize(decimal_from(js_number_or_zero(body.get("slTrigger"))), PRICE)
-    tp_price = quantize(decimal_from(js_number_or_zero(body.get("tpPrice"))), PRICE)
+    sl_trigger = amount_field(body.get("slTrigger", 0))
+    tp_price = amount_field(body.get("tpPrice", 0))
 
-    if not symbol or not product:
+    if not isinstance(symbol, str) or not symbol.strip() or not product:
         raise HTTPException(status_code=400, detail="symbol and product are required")
     if product not in PRODUCTS:
         raise HTTPException(status_code=400, detail="product must be CNC or MIS")
@@ -321,7 +304,7 @@ def set_exits(
                             "Stop-loss trigger must be below the target price for a long"
                         ),
                     )
-                if position.side == "SHORT" and sl_trigger < tp_price:
+                if position.side == "SHORT" and sl_trigger <= tp_price:
                     raise HTTPException(
                         status_code=400,
                         detail=(

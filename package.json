@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test:quotes": "node --test src/features/dashboard/quotes/quoteMerge.test.js",
+    "test:quotes": "node --test src/features/dashboard/quotes/quoteMerge.test.js src/utils/account.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

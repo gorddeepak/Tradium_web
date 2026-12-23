@@ -43,7 +43,7 @@ def _token(user_id):
 
 
 def _cookie(user_id):
-    return {"token": _token(user_id)}
+    return {"Cookie": "token=" + _token(user_id)}
 
 
 def _fund(session_factory, user_id):
@@ -71,7 +71,7 @@ def test_returns_only_the_cookie_users_orders(
     book_order_factory(book_user, symbol="INFY")
     book_order_factory(other, symbol="TCS")
 
-    response = book_client.get("/api/orders", cookies=_cookie(book_user))
+    response = book_client.get("/api/orders", headers=_cookie(book_user))
 
     assert response.status_code == 200
     assert [order["symbol"] for order in response.json()] == ["INFY"]
@@ -83,7 +83,7 @@ def test_orders_are_newest_first(book_client, book_user, book_order_factory):
     book_order_factory(book_user, symbol="OLD", created_at=older)
     book_order_factory(book_user, symbol="NEW", created_at=newer)
 
-    body = book_client.get("/api/orders", cookies=_cookie(book_user)).json()
+    body = book_client.get("/api/orders", headers=_cookie(book_user)).json()
 
     assert [order["symbol"] for order in body] == ["NEW", "OLD"]
 
@@ -93,7 +93,7 @@ def test_response_shape_matches_mongoose_serialization(
 ):
     order = book_order_factory(book_user)
 
-    body = book_client.get("/api/orders", cookies=_cookie(book_user)).json()
+    body = book_client.get("/api/orders", headers=_cookie(book_user)).json()
 
     assert len(body) == 1
     row = body[0]
@@ -107,7 +107,7 @@ def test_response_shape_matches_mongoose_serialization(
 
 
 def test_empty_orders_returns_empty_list(book_client, book_user):
-    response = book_client.get("/api/orders", cookies=_cookie(book_user))
+    response = book_client.get("/api/orders", headers=_cookie(book_user))
     assert response.status_code == 200
     assert response.json() == []
 
@@ -134,7 +134,7 @@ def test_limit_buy_places_open_order_and_blocks_cash(
             "qty": 10,
             "price": 1500,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -168,7 +168,7 @@ def test_limit_sell_does_not_block_cash(
             "qty": 5,
             "price": 1500,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -194,7 +194,7 @@ def test_mis_sell_blocks_cash_like_an_entry(
             "qty": 5,
             "price": 100,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -220,7 +220,7 @@ def test_market_order_without_a_provider_returns_503(
             "qty": 5,
             "price": 0,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 503
@@ -254,7 +254,7 @@ def test_market_order_with_a_stale_provider_time_returns_503(
             "qty": 5,
             "price": 0,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 503
@@ -285,7 +285,7 @@ def test_market_order_with_a_quote_fills_and_merges_holdings(
         "price": 0,
     }
 
-    first = book_client.post("/api/orders", json=payload, cookies=_cookie(book_user))
+    first = book_client.post("/api/orders", json=payload, headers=_cookie(book_user))
     assert first.status_code == 201
     assert first.json()["status"] == "EXECUTED"
     assert first.json()["filled"] == 10
@@ -293,7 +293,7 @@ def test_market_order_with_a_quote_fills_and_merges_holdings(
 
     # A second fill merges into the same holding at a weighted average.
     prices["INFY"] = 1700.0
-    second = book_client.post("/api/orders", json=payload, cookies=_cookie(book_user))
+    second = book_client.post("/api/orders", json=payload, headers=_cookie(book_user))
     assert second.status_code == 201
 
     with book_session_factory() as session:
@@ -332,7 +332,7 @@ def test_market_sell_fills_the_holding_and_records_the_pnl(
             "qty": 5,
             "price": 0,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -375,7 +375,7 @@ def test_market_buy_bracket_spawns_exits_after_the_fill(
             "slTrigger": 90,
             "tpPrice": 110,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -425,7 +425,7 @@ def test_order_validation_errors(book_client, book_user, book_funds_factory):
         ({**base, "qty": 0}, "Quantity must be greater than zero"),
         ({**base, "qty": "abc"}, "Quantity must be greater than zero"),
         ({**base, "qty": 1.5}, "Quantity must be a whole number"),
-        ({**base, "qty": "1e400"}, "Quantity must be a whole number"),
+        ({**base, "qty": "1e400"}, "Quantity must be greater than zero"),
         ({**base, "price": 0}, "Price must be greater than zero"),
         (
             {**base, "type": "SL", "triggerPrice": 0},
@@ -434,14 +434,14 @@ def test_order_validation_errors(book_client, book_user, book_funds_factory):
         ({**base, "exchange": "BSE"}, "Unsupported exchange"),
     ]
     for payload, message in cases:
-        response = book_client.post("/api/orders", json=payload, cookies=cookie)
+        response = book_client.post("/api/orders", json=payload, headers=cookie)
         assert response.status_code == 400, payload
         assert response.json() == {"message": message}, payload
 
     bracket = book_client.post(
         "/api/orders",
         json={**base, "slTrigger": 200, "tpPrice": 100},
-        cookies=cookie,
+        headers=cookie,
     )
     assert bracket.status_code == 400
     assert bracket.json() == {
@@ -466,7 +466,7 @@ def test_insufficient_funds_and_holdings_messages(
             "qty": 5,
             "price": 1500,
         },
-        cookies=cookie,
+        headers=cookie,
     )
     assert broke.status_code == 400
     assert broke.json() == {
@@ -484,7 +484,7 @@ def test_insufficient_funds_and_holdings_messages(
             "qty": 10,
             "price": 1500,
         },
-        cookies=cookie,
+        headers=cookie,
     )
     assert sell.status_code == 400
     assert sell.json() == {
@@ -504,7 +504,7 @@ def test_a_user_without_a_funds_row_cannot_buy(book_client, book_user):
             "qty": 1,
             "price": 100,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 400
@@ -529,7 +529,7 @@ def test_string_numbers_are_coerced(
             "qty": "5",
             "price": "1500",
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -556,7 +556,7 @@ def test_bracket_entry_anchors_its_group(
             "slTrigger": 90,
             "tpPrice": 110,
         },
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -594,23 +594,23 @@ def test_cancel_order_refunds_and_reports_state(
             "qty": 10,
             "price": 1500,
         },
-        cookies=cookie,
+        headers=cookie,
     )
     assert placed.status_code == 201
     order_id = placed.json()["_id"]
     assert _fund(book_session_factory, book_user).available == Decimal("85000.00")
 
-    response = book_client.delete(f"/api/orders/{order_id}", cookies=cookie)
+    response = book_client.delete(f"/api/orders/{order_id}", headers=cookie)
     assert response.status_code == 200
     assert response.json()["status"] == "CANCELLED"
     assert _fund(book_session_factory, book_user).available == Decimal("100000.00")
 
-    again = book_client.delete(f"/api/orders/{order_id}", cookies=cookie)
+    again = book_client.delete(f"/api/orders/{order_id}", headers=cookie)
     assert again.status_code == 400
     assert again.json() == {"message": "Order is already cancelled"}
 
     missing = book_client.delete(
-        "/api/orders/64b7f1c2a1b2c3d4e5f60718", cookies=cookie
+        "/api/orders/64b7f1c2a1b2c3d4e5f60718", headers=cookie
     )
     assert missing.status_code == 404
     assert missing.json() == {"message": "Order not found"}
@@ -618,7 +618,7 @@ def test_cancel_order_refunds_and_reports_state(
     # Another user's open order is not cancellable and is left untouched.
     other = book_user_factory()
     foreign = book_order_factory(other, status="OPEN")
-    foreign_response = book_client.delete(f"/api/orders/{foreign.id}", cookies=cookie)
+    foreign_response = book_client.delete(f"/api/orders/{foreign.id}", headers=cookie)
     assert foreign_response.status_code == 404
     with book_session_factory() as session:
         assert session.get(Order, foreign.id).status == "OPEN"
@@ -633,7 +633,7 @@ def test_cancel_refunds_only_the_unfilled_quantity(
     )
 
     response = book_client.delete(
-        f"/api/orders/{order.id}", cookies=_cookie(book_user)
+        f"/api/orders/{order.id}", headers=_cookie(book_user)
     )
 
     assert response.status_code == 200
@@ -664,12 +664,12 @@ def test_a_filled_order_cannot_be_cancelled_or_refunded(
             "qty": 1,
             "price": 0,
         },
-        cookies=cookie,
+        headers=cookie,
     )
     assert placed.status_code == 201
     assert _fund(book_session_factory, book_user).available == Decimal("99900.00")
 
-    response = book_client.delete(f"/api/orders/{placed.json()['_id']}", cookies=cookie)
+    response = book_client.delete(f"/api/orders/{placed.json()['_id']}", headers=cookie)
 
     assert response.status_code == 400
     assert response.json() == {"message": "Order is already executed"}
@@ -697,7 +697,7 @@ def test_set_exits_creates_then_replaces_the_pair(
             "slTrigger": 90,
             "tpPrice": 110,
         },
-        cookies=cookie,
+        headers=cookie,
     )
     assert first.status_code == 201
     body = first.json()
@@ -719,7 +719,7 @@ def test_set_exits_creates_then_replaces_the_pair(
             "slTrigger": 95,
             "tpPrice": 105,
         },
-        cookies=cookie,
+        headers=cookie,
     )
     assert second.status_code == 201
     with book_session_factory() as session:
@@ -737,7 +737,7 @@ def test_set_exits_creates_then_replaces_the_pair(
     missing = book_client.post(
         "/api/orders/exits",
         json={"symbol": "TCS", "exchange": "NSE", "product": "CNC", "slTrigger": 90},
-        cookies=cookie,
+        headers=cookie,
     )
     assert missing.status_code == 404
     assert missing.json() == {"message": "No holding found for TCS"}
@@ -753,7 +753,7 @@ def test_set_exits_from_a_long_mis_position(
     response = book_client.post(
         "/api/orders/exits",
         json={"symbol": "INFY", "product": "MIS", "slTrigger": 1400},
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -774,7 +774,7 @@ def test_set_exits_from_a_short_mis_position_uses_a_buy(
     response = book_client.post(
         "/api/orders/exits",
         json={"symbol": "INFY", "product": "MIS", "slTrigger": 1600},
-        cookies=_cookie(book_user),
+        headers=_cookie(book_user),
     )
 
     assert response.status_code == 201
@@ -793,10 +793,10 @@ def test_set_exits_targets_selected_mis_leg(
     short_exit = book_order_factory(book_user, side="BUY", product="MIS", is_exit=True)
     request = {"symbol": "INFY", "product": "MIS", "slTrigger": 110}
 
-    ambiguous = book_client.post("/api/orders/exits", json=request, cookies=_cookie(book_user))
+    ambiguous = book_client.post("/api/orders/exits", json=request, headers=_cookie(book_user))
     assert ambiguous.status_code == 409
     changed = book_client.post(
-        "/api/orders/exits", json={**request, "positionId": short.id}, cookies=_cookie(book_user)
+        "/api/orders/exits", json={**request, "positionId": short.id}, headers=_cookie(book_user)
     )
     assert changed.status_code == 201
     [new_exit] = changed.json()["orders"]
@@ -841,14 +841,45 @@ def test_set_exits_validation_and_ordering_rules(
         ),
     ]
     for payload, message in cases:
-        response = book_client.post("/api/orders/exits", json=payload, cookies=cookie)
+        response = book_client.post("/api/orders/exits", json=payload, headers=cookie)
         assert response.status_code == 400, payload
         assert response.json() == {"message": message}, payload
 
     no_position = book_client.post(
         "/api/orders/exits",
         json={"symbol": "TCS", "product": "MIS", "slTrigger": 90},
-        cookies=cookie,
+        headers=cookie,
     )
     assert no_position.status_code == 404
     assert no_position.json() == {"message": "No open MIS position found for TCS"}
+
+
+def test_delivery_sale_rejects_brackets_and_cancels_stale_exits(
+    book_client, book_user, book_holding_factory, book_session_factory, monkeypatch
+):
+    book_holding_factory(book_user, symbol="INFY", qty=2, avg_price=100)
+    monkeypatch.setattr("api.routes.orders.fetch_quote", lambda symbol: _fresh_quote(100))
+    book_client.headers.update(_cookie(book_user))
+    sale = dict(symbol="INFY", name="Infosys", side="SELL", type="MARKET", product="CNC", qty=1)
+    invalid = book_client.post("/api/orders", json=dict(sale, slTrigger=110, tpPrice=90))
+    assert invalid.status_code == 400
+    assert book_client.get("/api/orders").json() == []
+    for qty in (2, 1):
+        pair = book_client.post("/api/orders/exits", json=dict(symbol="INFY", product="CNC", slTrigger=90, tpPrice=110))
+        assert pair.status_code == 201
+        assert pair.json()["orders"][0]["qty"] == qty
+        assert book_client.post("/api/orders", json=sale).status_code == 201
+        assert not any(o["status"] == "OPEN" for o in book_client.get("/api/orders").json())
+    assert _fund(book_session_factory, book_user).available == 200
+    assert book_client.post("/api/orders", json=dict(sale, side="BUY")).status_code == 201
+    assert not any(o["status"] == "OPEN" for o in book_client.get("/api/orders").json())
+
+
+def test_invalid_prices_do_not_create_orders(book_client, book_user, book_funds_factory):
+    book_funds_factory(book_user, available=1000)
+    book_client.headers.update(_cookie(book_user))
+    order = dict(symbol="INFY", name="Infosys", side="BUY", type="LIMIT", product="CNC", qty=1, price=100)
+    for fields in (dict(price="Infinity"), dict(price=0.00001), dict(slTrigger=-1), dict(qty=True)):
+        assert book_client.post("/api/orders", json={**order, **fields}).status_code == 400
+    assert book_client.get("/api/orders").json() == []
+    assert book_client.get("/api/funds").json()["available"] == 1000

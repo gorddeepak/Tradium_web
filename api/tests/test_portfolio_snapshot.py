@@ -118,7 +118,7 @@ def test_zero_postgres_users_writes_no_snapshots(book_session_factory):
     assert _snapshots(book_session_factory) == []
 
 
-def test_a_holding_without_a_quote_is_valued_at_zero(
+def test_a_holding_without_a_quote_is_excluded_from_the_mark(
     book_session_factory, book_user, book_holding_factory
 ):
     book_holding_factory(book_user, symbol="RELIANCE", qty=10, avg_price="2400.5")
@@ -128,6 +128,7 @@ def test_a_holding_without_a_quote_is_valued_at_zero(
     snapshot = _snapshots(book_session_factory)[0]
     assert snapshot.value == Decimal("0")
     assert snapshot.invested == Decimal("24005")
+    assert snapshot.unpriced_count == 1
 
 
 def test_short_legs_reduce_the_mis_value(
@@ -175,7 +176,7 @@ def test_a_second_run_on_the_same_day_overwrites_in_place(
     assert second.updated_at > first.updated_at
 
 
-def test_a_failure_does_not_raise_and_stops_the_rest(
+def test_a_failure_does_not_stop_the_rest(
     book_session_factory,
     book_user_factory,
     book_holding_factory,
@@ -189,6 +190,7 @@ def test_a_failure_does_not_raise_and_stops_the_rest(
     market_instrument_factory(symbol="RELIANCE", ltp=2500.0)
     book_holding_factory(first)
 
+    last = book_user_factory(created_at=datetime(2026, 10, 26, tzinfo=timezone.utc))
     real_totals = portfolio_snapshot.portfolio_totals
 
     def failing_totals(session, user_id):
@@ -204,6 +206,7 @@ def test_a_failure_does_not_raise_and_stops_the_rest(
     rows = {row.user_id: row for row in _snapshots(book_session_factory)}
     assert first in rows
     assert broken not in rows
+    assert last in rows
 
 
 def test_a_postgres_enumeration_failure_is_logged_and_writes_nothing(

@@ -24,6 +24,7 @@ jobs stop publishing polling frames, so a slower poll cannot overwrite a
 newer streamed price in the browser.
 """
 
+from collections import deque
 import asyncio
 import logging
 import threading
@@ -103,6 +104,9 @@ class QuoteService:
         self._flush_thread = None
         self._stop = threading.Event()
         self._pending = {}
+        self.match_ticks = None
+        self._ticks = deque(maxlen=50000)
+        self._last_accepted = None
         self._pending_lock = threading.Lock()
         self._enabled = False
         self._state = "disabled"
@@ -195,7 +199,7 @@ class QuoteService:
         feed = self._feed
         state = feed.state if feed is not None else self._state
         connected_at = feed.connected_at if feed is not None else None
-        last_tick_at = feed.last_tick_at if feed is not None else None
+        last_tick_at = self._last_accepted
         return {
             "enabled": self._enabled,
             "state": state,
@@ -318,6 +322,7 @@ class QuoteService:
             # Invalid price, or an out-of-order/duplicate frame.
             return False
 
+        self._last_accepted = cached.source_time
         self.hub.publish({cached.symbol: self.frame_for(cached)})
         self._queue(cached)
         return True
@@ -339,11 +344,15 @@ class QuoteService:
             "row": row,
         }
         with self._pending_lock:
+            if self.match_ticks:
+                self._ticks.append(quote)
             self._pending[quote.symbol] = entry
 
     def flush(self):
         """Write the newest pending tick per symbol. Failure keeps the queue."""
         with self._pending_lock:
+            ticks = list(self._ticks)
+            self._ticks.clear()
             pending = self._pending
             self._pending = {}
 
@@ -358,6 +367,12 @@ class QuoteService:
             )
             self._requeue(pending)
             return 0
+
+        if ticks and self.match_ticks:
+            try:
+                self.match_ticks(factory, ticks)
+            except Exception:
+                logger.exception("Live matching failed, scheduled matching remains active")
 
         try:
             written = persist_price_quotes(factory, list(pending.values()))

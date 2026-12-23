@@ -1,37 +1,25 @@
-"""Port of the read and write routes in server/routes/fundsRoutes.js.
+"""Cash balances, calculated margin and transaction history."""
 
-The Express routes are:
-    router.get("/", protect, ...)              // GET /api/funds
-    router.get("/transactions", protect, ...)  // GET /api/funds/transactions
-    router.post("/transactions", protect, ...) // POST /api/funds/transactions
-
-Phase 3C2 moves funds and the transaction ledger to PostgreSQL. ``available``
-is free cash; ``usedMargin`` is derived, never stored. Every balance change and
-its ledger row commit in one transaction.
-"""
-
-import math
+from uuid import UUID, uuid5, NAMESPACE_URL
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import require_user
-from ..js_compat import js_number
+from ..validation import amount_field
 from ..postgres.models import Transaction
 from ..postgres.session import get_session
 from ..serialization import to_json_value
 from ..trading_book import (
-    CASH,
     adjust_funds,
-    decimal_from,
+    quantize,
     debit_existing_funds,
     derived_fund_totals,
     fund_document,
     get_or_create_fund,
     lock_user,
     new_id,
-    quantize,
     transaction_document,
     utcnow,
 )
@@ -85,20 +73,28 @@ def create_transaction(
     session: Session = Depends(get_session),
 ):
     kind = body.get("kind")
-    # Coerce to a number, like qty in the orders route.
-    amount_number = js_number(body.get("amount"))
-    if (
-        kind not in ("DEPOSIT", "WITHDRAWAL")
-        or not math.isfinite(amount_number)
-        or amount_number <= 0
-    ):
-        raise HTTPException(status_code=400, detail="Invalid transaction")
-
-    amount = quantize(decimal_from(amount_number), CASH)
+    amount = quantize(amount_field(body.get("amount"), "Invalid transaction"))
+    if kind not in ("DEPOSIT", "WITHDRAWAL") or not amount:
+        raise HTTPException(400, "Invalid transaction")
     now = utcnow()
+    transaction_id = new_id()
+    if "requestId" in body:
+        try:
+            request_id = UUID(str(body["requestId"]))
+        except ValueError:
+            raise HTTPException(400, "Invalid request ID") from None
+        # Reuse the existing 24-character primary key for retries by this user.
+        transaction_id = uuid5(NAMESPACE_URL, f"tradium/{user_id}/{request_id}").hex[:24]
 
     with session.begin():
         lock_user(session, user_id)
+        if "requestId" in body:
+            prior = session.get(Transaction, transaction_id)
+            if prior:
+                if prior.user_id != user_id or prior.kind != kind or abs(prior.amount) != amount:
+                    raise HTTPException(409, "Request ID already used")
+                fund = get_or_create_fund(session, user_id, now)
+                return to_json_value({"funds": fund_document(fund), "transaction": transaction_document(prior)})
 
         if kind == "DEPOSIT":
             fund = adjust_funds(session, user_id, amount, now)
@@ -115,7 +111,7 @@ def create_transaction(
             sent_method = None
 
         transaction = Transaction(
-            id=new_id(),
+            id=transaction_id,
             user_id=user_id,
             kind=kind,
             method=sent_method or DEFAULT_METHOD[kind],

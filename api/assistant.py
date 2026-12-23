@@ -18,7 +18,7 @@ from typing import Literal
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.providers.google import GoogleProvider
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from .config import get_ai_settings
 from .js_compat import format_inr
@@ -43,6 +43,7 @@ PERSONALITY
 
 HOW TO ANSWER
 - Always ground answers in tool data — never guess numbers
+- State when a valuation is partial or unavailable. A null price or P&L means unavailable.
 - After giving the requested info, add ONE brief, genuinely useful observation or follow-up when it's relevant — not on every single reply, only when there's something worth flagging (e.g. a position close to a stop-loss zone, a stock unusually flat, exposure concentrated in one sector)
 - If a question is ambiguous, ask a short clarifying question rather than assuming
 - If the answer naturally invites a next step, offer it briefly — e.g. after showing holdings, "Want me to check which of these moved the most today?" — but don't force this onto every reply
@@ -63,6 +64,7 @@ PAGE_CONTEXT = {
 }
 
 FORMAT_RULES = """Number formatting:
+- If unpricedCount is positive, describe market values and P&L as partial or unavailable. Never turn a null price or P&L into zero.
 - Currency uses ₹ and Indian digit grouping: ₹4,30,016 not ₹430,016 and never ₹4,30016.5.
 - Round currency to whole rupees unless the value is under ₹100.
 - Percentages get at most two decimals: 1.78%, not 1.7800000000000002%.
@@ -140,10 +142,9 @@ def portfolio_snapshot(user_id, session_factory=None):
     with factory() as session:
         holdings = holding_rows(session, user_id)
 
-    numbers = {
-        key: float(value)
-        for key, value in calculate_portfolio_summary(holdings).items()
-    }
+    totals = calculate_portfolio_summary(holdings)
+    unpriced_count = totals.pop("unpricedCount")
+    numbers = {key: float(value) for key, value in totals.items()}
 
     invested = _js_round(numbers["invested"] or 0)
     value = _js_round(numbers["value"] or 0)
@@ -151,9 +152,10 @@ def portfolio_snapshot(user_id, session_factory=None):
     pnl_pct = f"{numbers['pnlPct'] or 0:.2f}"
 
     top_mover = None
-    if holdings:
+    priced = [holding for holding in holdings if holding["ltp"] is not None]
+    if priced:
         sorted_holdings = sorted(
-            holdings,
+            priced,
             key=lambda holding: abs(holding.get("dayChangePct") or 0),
             reverse=True,
         )
@@ -164,8 +166,16 @@ def portfolio_snapshot(user_id, session_factory=None):
         f"Portfolio ₹{format_inr(value)} (invested ₹{format_inr(invested)}), "
         f"P&L ₹{format_inr(pnl)} ({pnl_pct}%). Top mover: {top_mover or 'none'}."
     )
+    if unpriced_count:
+        if priced:
+            summary = f"Partial valuation. {unpriced_count} unpriced holdings excluded from value and P&L. {summary}"
+        else:
+            for key in ("value", "pnl", "pnlPct", "dayPnl", "dayPnlPct"):
+                numbers[key] = None
+            summary = f"Valuation unavailable. {unpriced_count} unpriced holdings. Invested ₹{format_inr(invested)}."
 
-    return {"data": numbers, "summary": summary, "holdingsCount": len(holdings)}
+    return {"data": numbers, "summary": summary, "holdingsCount": len(holdings),
+            "unpricedCount": unpriced_count}
 
 
 def holdings_snapshot(user_id, session_factory=None):
@@ -181,29 +191,25 @@ def holdings_snapshot(user_id, session_factory=None):
             "exchange": holding.get("exchange"),
             "quantity": holding.get("qty"),
             "avgPrice": float(holding.get("avgPrice") or 0),
-            "ltp": float(holding.get("ltp") or 0),
-            "dayChangePct": float(holding.get("dayChangePct") or 0),
+            "ltp": to_json_value(holding["ltp"]),
+            "dayChangePct": to_json_value(holding["dayChangePct"]),
         }
         for holding in holdings
     ]
 
-    total_value = sum(
-        (item.get("quantity") or 0) * (item.get("ltp") or 0) for item in items
-    )
-    top = (
-        sorted(
-            items,
-            key=lambda item: (item.get("quantity") or 0) * (item.get("ltp") or 0),
-            reverse=True,
-        )[0]
-        if items
-        else None
-    )
-    summary = f"Holdings {len(items)} items, total value ₹{format_inr(_js_round(total_value))}"
+    priced = [item for item in items if item["ltp"] is not None]
+    total_value = sum(item["quantity"] * item["ltp"] for item in priced)
+    top = max(priced, key=lambda item: item["quantity"] * item["ltp"], default=None)
+    missing = len(items) - len(priced)
+    value_label = "partial value" if missing else "total value"
+    value = f"₹{format_inr(_js_round(total_value))}" if priced or not missing else "unavailable"
+    summary = f"Holdings {len(items)} items, {value_label} {value}"
+    if missing:
+        summary += f"; {missing} unpriced"
     if top:
         summary += f"; top: {top['symbol']} {top['quantity']}@{top['ltp']}"
 
-    return {"data": items, "summary": summary}
+    return {"data": items, "summary": summary, "unpricedCount": missing}
 
 
 def positions_snapshot(user_id, session_factory=None):
@@ -217,7 +223,7 @@ def positions_snapshot(user_id, session_factory=None):
         direction = -1 if position.get("side") == "SHORT" else 1
         quantity = position.get("qty") or 0
         entry = float(position.get("entry") or 0)
-        current = float(position.get("ltp") or 0)
+        current = to_json_value(position["ltp"])
         items.append(
             {
                 "symbol": position.get("symbol"),
@@ -226,40 +232,34 @@ def positions_snapshot(user_id, session_factory=None):
                 "quantity": quantity,
                 "entryPrice": entry,
                 "currentPrice": current,
-                "pnl": (current - entry) * quantity * direction,
+                "pnl": (current - entry) * quantity * direction if current is not None else None,
             }
         )
 
-    total_exposure = sum(
-        abs((item.get("quantity") or 0) * (item.get("currentPrice") or 0))
-        for item in items
-    )
-    biggest = (
-        sorted(items, key=lambda item: abs(item.get("pnl") or 0), reverse=True)[0]
-        if items
-        else None
-    )
-    summary = f"Positions {len(items)} open, exposure ₹{format_inr(_js_round(total_exposure))}"
+    priced = [item for item in items if item["currentPrice"] is not None]
+    total_exposure = sum(abs(item["quantity"] * item["currentPrice"]) for item in priced)
+    biggest = max(priced, key=lambda item: abs(item["pnl"]), default=None)
+    missing = len(items) - len(priced)
+    exposure = f"₹{format_inr(_js_round(total_exposure))}" if priced or not missing else "unavailable"
+    label = "partial exposure" if missing else "exposure"
+    summary = f"Positions {len(items)} open, {label} {exposure}"
+    if missing:
+        summary += f"; {missing} unpriced"
     if biggest:
         summary += f"; biggest: {biggest['symbol']} P&L ₹{format_inr(_js_round(biggest['pnl']))}"
 
-    return {"data": items, "summary": summary}
+    return {"data": items, "summary": summary, "unpricedCount": missing}
 
 
 def watchlist_snapshot(user_id, session_factory=None):
-    """Data and summary for the getWatchlist tool.
-
-    Watchlists live in PostgreSQL (Phase 3B3). The table stores no prices, so
-    this joins the instrument and quote cache and reports 0 for a symbol whose
-    quote is missing, exactly like the watchlist route.
-    """
+    """Leave missing watchlist prices unavailable."""
     factory = session_factory or get_session_factory()
     with factory() as session:
         rows = session.execute(
             select(
                 Watchlist.symbol,
-                func.coalesce(LatestQuote.ltp, 0),
-                func.coalesce(LatestQuote.day_change_pct, 0),
+                LatestQuote.ltp,
+                LatestQuote.day_change_pct,
             )
             .outerjoin(Instrument, Instrument.symbol == Watchlist.symbol)
             .outerjoin(LatestQuote, LatestQuote.instrument_id == Instrument.id)
@@ -270,21 +270,14 @@ def watchlist_snapshot(user_id, session_factory=None):
     items = [
         {
             "symbol": symbol,
-            "ltp": to_json_value(ltp),
-            "dayChangePct": to_json_value(day_change_pct),
+            "ltp": to_json_value(ltp) if ltp else None,
+            "dayChangePct": to_json_value(day_change_pct) if ltp else None,
         }
         for symbol, ltp, day_change_pct in rows
     ]
 
-    top_mover = (
-        sorted(
-            items,
-            key=lambda item: abs(item.get("dayChangePct") or 0),
-            reverse=True,
-        )[0]
-        if items
-        else None
-    )
+    priced = [item for item in items if item["ltp"]]
+    top_mover = max(priced, key=lambda item: abs(item["dayChangePct"] or 0), default=None)
     summary = f"Watchlist {len(items)} symbols"
     if top_mover:
         summary += (

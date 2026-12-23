@@ -116,6 +116,7 @@ export function QuoteProvider({ children }) {
           setStatus({
             enabled: message.enabled ?? false,
             state: message.state ?? "unknown",
+            lastTickAt: message.lastTickAt,
             streaming: message.streaming ?? false,
             staleAfterSeconds: message.staleAfterSeconds ?? 60,
           });

@@ -1,3 +1,4 @@
+import { DataError } from "@/features/dashboard/components/DataError";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { MetricReadout, PageHeader, SideBadge, StatusPill, InstrumentCell, TD, TD_R, TH, TH_ROW, fmtMoney, fmtDateTime, isToday } from "@/utils/tradiumUtils";
@@ -28,9 +29,9 @@ const columns = [
 ];
 
 export default function OrdersPage() {
-  const { orders, loading, refresh: refreshOrders } = useOrders();
+  const { orders, loading, refresh: refreshOrders, error: ordersError } = useOrders();
   // funds feeds the blocked-margin sub and refreshes on cancel (refund)
-  const { funds, refresh: refreshFunds } = useFunds();
+  const { funds, refresh: refreshFunds, error: fundsError } = useFunds();
   const [tab, setTab] = useState("ALL");
   // A Set of ids that are cancelling right now.
   const [cancellingIds, setCancellingIds] = useState(() => new Set());
@@ -68,7 +69,7 @@ export default function OrdersPage() {
   /* Filled value bought and sold today, executed orders only. */
   const { boughtToday, soldToday } = orders.reduce(
     (acc, o) => {
-      if (o.status === "EXECUTED" && isToday(o.createdAt)) {
+      if (o.status === "EXECUTED" && isToday(o.updatedAt)) {
         if (o.side === "BUY") acc.boughtToday += o.filled * o.price;
         else acc.soldToday += o.filled * o.price;
       }
@@ -80,6 +81,7 @@ export default function OrdersPage() {
   // Turnover uses all matching rows, not just this page.
   const { page, setPage, totalPages, pageRows } = usePagination(rows);
 
+  if (ordersError || fundsError) return <DataError />;
   return (
     <PageShell loading={loading}>
       <PageHeader

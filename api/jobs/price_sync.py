@@ -9,6 +9,7 @@ The fill rules are:
 - The quote must carry a trustworthy provider ``source_time``. Missing, older
   than ten minutes, or more than two minutes future means "skip this order";
   the order stays OPEN.
+- A quote from before order acceptance cannot trigger or fill that order.
 - Each fill is its own transaction with the per-user advisory lock and a
   ``FOR UPDATE`` order lock. A cancel that wins the lock first leaves the order
   non-OPEN, so the fill cannot also settle it.
@@ -43,7 +44,7 @@ from ..postgres.models import (
 )
 from ..quote_service import quote_service
 from ..quote_stream import hub, publish_live_quotes
-from ..trading_book import lock_user, quote_is_fresh, utcnow
+from ..trading_book import PRICE, decimal_from, lock_user, quantize, quote_is_fresh, utcnow
 from ..watchlist_stream import publish_persisted_quotes
 
 logger = logging.getLogger(__name__)
@@ -182,6 +183,39 @@ def run_sync(session_factory, *, now=None):
     except Exception:  # noqa: BLE001 - sector metadata is not a fill blocker
         logger.exception("PostgreSQL sector backfill failed")
 
+    _match_orders(session_factory, open_orders, clock)
+    logger.info("Price sync complete: %s symbols updated", len(quotes))
+
+
+def match_ticks(session_factory, ticks):
+    """Match accepted ticks in arrival order before coalescing them for storage."""
+    ticks = [tick for tick in ticks if is_market_open(tick.source_time)]
+    symbols = {tick.symbol for tick in ticks}
+    if not symbols:
+        return
+    with session_factory() as session:
+        orders = session.scalars(
+            select(Order).where(Order.status == "OPEN", Order.symbol.in_(symbols))
+            .order_by(Order.created_at, Order.id)
+        ).all()
+    # Recheck only crossed orders under lock, in tick order. This also
+    # preserves which leg of a stop/target pair was reached first.
+    by_symbol = {}
+    for order in orders:
+        by_symbol.setdefault(order.symbol, []).append(order)
+    now = utcnow()
+    for tick in ticks:
+        crossed = []
+        for order in by_symbol.get(tick.symbol, ()):
+            triggered = order.triggered_at
+            price = _match_price(order, tick, now)
+            if price is not None or order.triggered_at != triggered:
+                crossed.append(order)
+        if crossed:
+            _match_orders(session_factory, crossed, utcnow, tick)
+
+
+def _match_orders(session_factory, open_orders, clock, tick=None):
     filled_count = 0
     for open_order in open_orders:
         try:
@@ -197,52 +231,20 @@ def run_sync(session_factory, *, now=None):
                     if order is None or order.status != "OPEN":
                         continue
 
-                    quote = session.scalar(
-                        select(LatestQuote)
-                        .join(
-                            Instrument,
-                            Instrument.id == LatestQuote.instrument_id,
+                    quote = tick
+                    if quote is None:
+                        quote = session.scalar(
+                            select(LatestQuote)
+                            .join(
+                                Instrument,
+                                Instrument.id == LatestQuote.instrument_id,
+                            )
+                            .where(Instrument.symbol == order.symbol)
                         )
-                        .where(Instrument.symbol == order.symbol)
-                    )
-                    if quote is None or quote.ltp <= 0:
-                        continue
                     moment = clock()
-                    if not quote_is_fresh(quote.source_time, moment):
-                        logger.warning(
-                            "Skipping fill for %s: quote source_time is missing or stale",
-                            order.symbol,
-                        )
+                    fill_price = _match_price(order, quote, moment)
+                    if fill_price is None:
                         continue
-
-                    needs_trigger = order.type == "SL-M" or (
-                        order.type == "SL" and order.triggered_at is None
-                    )
-                    if needs_trigger:
-                        stop_crossed = (
-                            quote.ltp >= order.trigger_price
-                            if order.side == "BUY"
-                            else quote.ltp <= order.trigger_price
-                        )
-                        if not stop_crossed:
-                            continue
-                        if order.type == "SL":
-                            # A stop-limit remains active after the trigger, even across ticks.
-                            order.triggered_at = quote.source_time
-                            order.updated_at = moment
-                    elif order.type == "SL" and quote.source_time < order.triggered_at:
-                        continue
-
-                    if order.type != "SL-M":
-                        limit_crossed = (
-                            quote.ltp <= order.price
-                            if order.side == "BUY"
-                            else quote.ltp >= order.price
-                        )
-                        if not limit_crossed:
-                            continue
-
-                    fill_price = quote.ltp if order.type == "SL-M" else order.price
                     outcome = fill_order(session, order, fill_price, moment)
                 if outcome == "settled":
                     filled_count += 1
@@ -252,4 +254,47 @@ def run_sync(session_factory, *, now=None):
     if filled_count > 0:
         logger.info("Limit fills: %s order(s) executed", filled_count)
 
-    logger.info("Price sync complete: %s symbols updated", len(quotes))
+
+def _match_price(order, quote, moment):
+    if quote is None or quote.ltp <= 0:
+        return None
+    if not quote_is_fresh(quote.source_time, moment):
+        logger.warning(
+            "Skipping fill for %s: quote source_time is missing or stale",
+            order.symbol,
+        )
+        return None
+    if quote.source_time < order.created_at:
+        return None
+
+    price = quantize(decimal_from(quote.ltp), PRICE)
+    if price <= 0:
+        return None
+    needs_trigger = order.type == "SL-M" or (
+        order.type == "SL" and order.triggered_at is None
+    )
+    if needs_trigger:
+        stop_crossed = (
+            price >= order.trigger_price
+            if order.side == "BUY"
+            else price <= order.trigger_price
+        )
+        if not stop_crossed:
+            return None
+        if order.type == "SL":
+            # A stop-limit remains active after the trigger, even across ticks.
+            order.triggered_at = quote.source_time
+            order.updated_at = moment
+    elif order.type == "SL" and quote.source_time < order.triggered_at:
+        return None
+
+    if order.type != "SL-M":
+        limit_crossed = (
+            price <= order.price
+            if order.side == "BUY"
+            else price >= order.price
+        )
+        if not limit_crossed:
+            return None
+
+    return price if order.type == "SL-M" else order.price

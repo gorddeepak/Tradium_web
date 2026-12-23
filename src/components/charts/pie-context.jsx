@@ -105,8 +105,4 @@ export function usePieHover() {
   return context;
 }
 
-export function usePie() {
-  return { ...usePieStable(), ...usePieHover() };
-}
-
 export default PieStableContext;

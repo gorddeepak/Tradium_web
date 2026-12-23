@@ -50,14 +50,14 @@ def test_indices_follow_seed_order_and_stocks_are_split_out(
         symbol="TCS", name="Tata Consultancy Services", in_market_universe=False
     )
 
-    body = client.get("/api/market/overview", cookies={"token": make_token(user_id)}).json()
+    body = client.get("/api/market/overview", headers={"Cookie": "token=" + make_token(user_id)}).json()
 
     assert [row["symbol"] for row in body["indices"]] == ["^NSEI", "^NSEBANK", "^BSESN"]
     assert [row["symbol"] for row in body["stocks"]] == ["INFY"]
 
 
 def test_cold_cache_returns_nulls_and_empty_lists(client, make_token, user_id):
-    body = client.get("/api/market/overview", cookies={"token": make_token(user_id)}).json()
+    body = client.get("/api/market/overview", headers={"Cookie": "token=" + make_token(user_id)}).json()
 
     assert body == {"asOf": None, "indices": [], "stocks": []}
 
@@ -67,7 +67,7 @@ def test_an_instrument_without_a_quote_is_visible_with_no_price(
 ):
     market_instrument_factory(symbol="INFY", name="Infosys", quote=False)
 
-    body = client.get("/api/market/overview", cookies={"token": make_token(user_id)}).json()
+    body = client.get("/api/market/overview", headers={"Cookie": "token=" + make_token(user_id)}).json()
 
     assert body["asOf"] is None
     assert [row["symbol"] for row in body["stocks"]] == ["INFY"]
@@ -89,7 +89,7 @@ def test_as_of_is_the_freshest_quote_and_rows_keep_the_legacy_keys(
     )
     market_instrument_factory(symbol="TCS", name="TCS", updated_at=LATER, ltp=3200.0)
 
-    body = client.get("/api/market/overview", cookies={"token": make_token(user_id)}).json()
+    body = client.get("/api/market/overview", headers={"Cookie": "token=" + make_token(user_id)}).json()
 
     assert body["asOf"] == "2026-09-02T04:00:00.000Z"
     row = body["stocks"][0]
@@ -128,14 +128,14 @@ def test_sector_backfill_does_not_move_as_of(
         symbol="INFY", name="Infosys", sector="", updated_at=EARLIER
     )
     initial = client.get(
-        "/api/market/overview", cookies={"token": make_token(user_id)}
+        "/api/market/overview", headers={"Cookie": "token=" + make_token(user_id)}
     ).json()
 
     market_store.backfill_sectors(
         postgres_session_factory, lambda symbol: "Technology"
     )
     after = client.get(
-        "/api/market/overview", cookies={"token": make_token(user_id)}
+        "/api/market/overview", headers={"Cookie": "token=" + make_token(user_id)}
     ).json()
 
     assert initial["stocks"][0]["sector"] == ""

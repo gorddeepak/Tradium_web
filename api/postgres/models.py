@@ -380,6 +380,7 @@ class LatestQuote(Base):
 
 class PortfolioSnapshot(IdTimestampsMixin, Base):
     __tablename__ = "portfolio_snapshots"
+    unpriced_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     user_id: Mapped[str] = mapped_column(
         String(24), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False

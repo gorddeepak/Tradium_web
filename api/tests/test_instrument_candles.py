@@ -68,7 +68,7 @@ def test_returns_ohlc_only_and_shifts_timestamps_to_ist(
     response = client.get(
         "/api/instruments/RELIANCE/candles",
         params={"range": "1M"},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     )
 
     assert response.status_code == 200
@@ -92,7 +92,7 @@ def test_index_symbols_keep_their_caret(client, make_token, user_id, stub_provid
     client.get(
         "/api/instruments/^NSEI/candles",
         params={"range": "1M"},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     )
 
     assert calls["ticker"] == "^NSEI"
@@ -105,7 +105,7 @@ def test_drops_bars_that_have_no_open_price(client, make_token, user_id, stub_pr
     body = client.get(
         "/api/instruments/RELIANCE/candles",
         params={"range": "1D"},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     ).json()
 
     assert [bar["time"] for bar in body] == [
@@ -121,7 +121,7 @@ def test_a_symbol_with_no_trading_data_is_an_empty_list(
 
     response = client.get(
         "/api/instruments/RELIANCE/candles",
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     )
 
     assert response.status_code == 200
@@ -131,7 +131,7 @@ def test_a_symbol_with_no_trading_data_is_an_empty_list(
 def test_defaults_to_the_one_month_range(client, make_token, user_id, stub_provider):
     calls = stub_provider(chart_payload([1], [100.0]))
 
-    client.get("/api/instruments/RELIANCE/candles", cookies={"token": make_token(user_id)})
+    client.get("/api/instruments/RELIANCE/candles", headers={"Cookie": "token=" + make_token(user_id)})
 
     assert calls["interval"] == "30m"
     assert abs((calls["period2"] - calls["period1"]) - 30 * 86400) <= 1
@@ -147,7 +147,7 @@ def test_each_range_maps_to_the_express_interval(
     client.get(
         "/api/instruments/RELIANCE/candles",
         params={"range": range_name},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     )
 
     assert calls["interval"] == interval
@@ -163,7 +163,7 @@ def test_an_unrecognised_range_falls_back_to_daily(
     client.get(
         "/api/instruments/RELIANCE/candles",
         params={"range": "7D"},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     )
 
     assert calls["interval"] == "1d"
@@ -178,7 +178,7 @@ def test_the_client_exchange_parameter_is_ignored(
     response = client.get(
         "/api/instruments/RELIANCE/candles",
         params={"range": "1D", "exchange": "BSE"},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     )
 
     assert response.status_code == 200
@@ -197,7 +197,7 @@ def test_provider_failure_is_the_express_404(
         response = client.get(
             "/api/instruments/NOPE/candles",
             params={"range": "1M"},
-            cookies={"token": make_token(user_id)},
+            headers={"Cookie": "token=" + make_token(user_id)},
         )
 
     assert response.status_code == 404
@@ -215,7 +215,7 @@ def test_provider_error_object_is_a_404(client, make_token, user_id, stub_provid
     response = client.get(
         "/api/instruments/NOPE/candles",
         params={"range": "1M"},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     )
 
     assert response.status_code == 404
@@ -335,7 +335,7 @@ def test_a_credentialled_cooldown_does_not_block_charts(
     response = client.get(
         "/api/instruments/RELIANCE/candles",
         params={"range": "1M"},
-        cookies={"token": make_token(user_id)},
+        headers={"Cookie": "token=" + make_token(user_id)},
     )
 
     assert response.status_code == 200

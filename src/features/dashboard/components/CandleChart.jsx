@@ -9,11 +9,12 @@ const COLORS = {
 };
 
 /* fitKey identifies the dataset; a new one refits the view. */
-export function CandleChart({ candles, height = 320, fitKey }) {
+export function CandleChart({ candles, latestPrice, height = 320, fitKey }) {
   const containerRef = useRef(null);
   // create the chart once; refs let data update without rebuilding
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
+  const priceLineRef = useRef(null);
   const candlesRef = useRef([]);
   const lastFitKeyRef = useRef(null);
 
@@ -46,6 +47,8 @@ export function CandleChart({ candles, height = 320, fitKey }) {
       borderVisible: false,
       wickUpColor: COLORS.positive,
       wickDownColor: COLORS.negative,
+      priceLineVisible: false,
+      lastValueVisible: false,
     });
 
     chartRef.current = chart;
@@ -125,6 +128,7 @@ export function CandleChart({ candles, height = 320, fitKey }) {
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
+      priceLineRef.current = null;
       lastFitKeyRef.current = null;
     };
   }, [height]);
@@ -138,7 +142,30 @@ export function CandleChart({ candles, height = 320, fitKey }) {
       chartRef.current.timeScale().fitContent();
       lastFitKeyRef.current = fitKey;
     }
-  }, [candles, fitKey]);
+  }, [candles, fitKey, height]);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+
+    if (!Number.isFinite(latestPrice) || latestPrice <= 0) {
+      if (priceLineRef.current) series.removePriceLine(priceLineRef.current);
+      priceLineRef.current = null;
+      return;
+    }
+
+    if (priceLineRef.current) {
+      priceLineRef.current.applyOptions({ price: latestPrice });
+    } else {
+      priceLineRef.current = series.createPriceLine({
+        price: latestPrice,
+        color: "#2563eb",
+        lineWidth: 1,
+        axisLabelVisible: true,
+        title: "LTP",
+      });
+    }
+  }, [latestPrice, height]);
 
   return <div ref={containerRef} className="relative w-full" />;
 }

@@ -369,9 +369,8 @@ def test_price_sync_writes_the_canonical_quote(
     assert instrument.in_market_universe is False  # book-only until market sync
     assert quote.ltp == Decimal("1600.0000")
     assert quote.day_change_pct == Decimal("0.500000")
-    # Price sync owns only LTP/pct/source/updated; richer fields stay at their
-    # defaults until a market-sync tick writes them.
-    assert quote.day_change == Decimal("0.0000")
+    # The price batch supplies the change but no previous close or volume.
+    assert quote.day_change == Decimal("8.0000")
     assert quote.prev_close == Decimal("0.0000")
     assert quote.volume == 0
     assert quote.market_cap == Decimal("0.00")

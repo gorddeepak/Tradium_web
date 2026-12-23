@@ -1,3 +1,6 @@
+import { DataError } from "@/features/dashboard/components/DataError";
+import { accountSummary } from "@/utils/account";
+import { usePositions } from "@/features/dashboard/hooks/usePositions";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CheckIcon, SmartphoneIcon, LandmarkIcon, WalletIcon } from "lucide-react";
@@ -21,11 +24,12 @@ const PAYMENT_METHODS = [
 ];
 
 export default function FundsPage() {
-  const { funds, loading: fundsLoading, refresh: refreshFunds } = useFunds();
-  const { transactions, setTransactions, loading: txnLoading } = useTransactions();
-  // holdings only feed the net-worth footer
-  const { holdings } = useHoldings();
+  const { funds, setFunds, loading: fundsLoading, refresh: refreshFunds, error: fundsError } = useFunds();
+  const { transactions, setTransactions, loading: txnLoading, error: transactionsError } = useTransactions();
+  const { positions, loading: positionsLoading, error: positionsError } = usePositions();
+  const { holdings, loading: holdingsLoading, error: holdingsError } = useHoldings();
   const [mode, setMode] = useState("DEPOSIT");
+  const [requestId, setRequestId] = useState(null);
   const [amount, setAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -38,7 +42,8 @@ export default function FundsPage() {
   /* Must run before the early return below — hooks run every render. */
   const { page, setPage, totalPages, pageRows } = usePagination(transactions);
 
-  if (fundsLoading || txnLoading) {
+  if ((fundsError && !funds) || holdingsError || positionsError || transactionsError) return <DataError />;
+  if (fundsLoading || txnLoading || holdingsLoading || positionsLoading) {
     return (
       <main className="p-8">
         <div className="skeleton-shimmer mb-6 h-4 w-24 rounded-md" />
@@ -51,9 +56,8 @@ export default function FundsPage() {
   const usedMargin = funds?.usedMargin ?? 0;
   const total = available + usedMargin;
   const utilisation = total ? (usedMargin / total) * 100 : 0;
-  // Cash (this page) + stocks (Holdings) = net worth.
   const portfolio = portfolioSummary(holdings);
-  const netWorth = portfolio.value + total;
+  const { netWorth, unpricedCount } = accountSummary(portfolio, positions, funds);
   // the balance the pending form amount would leave
   const availableAfter =
     mode === "DEPOSIT" ? available + (Number(amount) || 0) : available - (Number(amount) || 0);
@@ -62,14 +66,15 @@ export default function FundsPage() {
   function submit(e) {
     e.preventDefault();
     const value = Number(amount);
-    if (!value || value <= 0) {
-      toast.error("Enter an amount greater than zero");
+    if (!Number.isFinite(value) || value <= 0 || !/^\d+(?:\.\d{0,2})?$/.test(amount)) {
+      toast.error("Enter a positive amount with up to two decimal places");
       return;
     }
     if (mode === "WITHDRAWAL" && value > available) {
       toast.error("Amount exceeds available balance");
       return;
     }
+    setRequestId(crypto.randomUUID());
     setDialogPhase("review");
     setConfirmOpen(true);
   }
@@ -80,14 +85,15 @@ export default function FundsPage() {
     try {
       // Send the method so the transaction records it.
       const result = await createTransaction({
+        requestId,
         kind: mode,
         amount: value,
         method: PAYMENT_METHODS.find((m) => m.id === paymentMethod)?.label,
       });
       setTransactions((t) => [result.transaction, ...t]);
-      // refresh so every balance readout updates
-      await refreshFunds();
-      setCompletedAmount(value);
+      setFunds((previous) => ({ ...previous, ...result.funds }));
+      refreshFunds();
+      setCompletedAmount(Math.abs(result.transaction.amount));
       setAmount("");
       setDialogPhase("success");
       toast.success(`${mode === "DEPOSIT" ? "Deposit" : "Withdrawal"} of ${fmtMoney(value)} completed`);
@@ -104,6 +110,7 @@ export default function FundsPage() {
 
   return (
     <main className="mx-auto max-w-[1440px] px-6 py-8">
+      {fundsError && <p role="alert">Balance refresh failed. Showing the last confirmed balance.</p>}
       <PageHeader
         eyebrow="Treasury"
         title="Funds"
@@ -162,7 +169,7 @@ export default function FundsPage() {
             </div>
             {/* Net worth = cash + stocks, shown in plain sight. */}
             <p className="num mt-6 border-t border-border pt-4 text-[11px] text-muted-foreground">
-              Net worth {fmtMoney(netWorth)} = holdings {fmtMoney(portfolio.value)} + funds {fmtMoney(total)}
+              {unpricedCount ? "Partial net worth" : "Net worth"} {fmtMoney(netWorth)} · includes open intraday P&L
             </p>
           </Sunken>
 

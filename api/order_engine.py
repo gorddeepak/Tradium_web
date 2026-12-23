@@ -23,6 +23,8 @@ from .trading_book import (
     FillRejected,
     adjust_funds,
     blocks_cash,
+    cancel_open_exits,
+    debit_existing_funds,
     decimal_from,
     new_id,
     quantize,
@@ -90,8 +92,22 @@ def apply_fill(session, order, fill_price, now):
         if holding is None or holding.qty < order.qty:
             raise FillRejected("insufficient holding")
 
+    if order.type == "SL-M" and blocks_cash(
+        is_exit=order.is_exit, side=order.side, product=order.product
+    ):
+        reserved = quantize(Decimal(order.qty) * order.price, CASH)
+        actual = quantize(Decimal(order.qty) * fill_price, CASH)
+        difference = actual - reserved
+        if difference > 0:
+            # A rejection leaves the existing reservation for fill_order to refund.
+            if debit_existing_funds(session, order.user_id, difference, now) is None:
+                raise FillRejected("insufficient funds at fill price")
+        elif difference < 0:
+            adjust_funds(session, order.user_id, -difference, now)
+
     # Bracket exits spawn only once the entry has actually filled.
-    if not order.is_exit and (order.sl_trigger > 0 or order.tp_price > 0):
+    delivery_sale = order.product == "CNC" and order.side == "SELL"
+    if not delivery_sale and not order.is_exit and (order.sl_trigger > 0 or order.tp_price > 0):
         spawn_bracket_exits(session, order, now)
 
     if order.product == "MIS":
@@ -109,8 +125,16 @@ def apply_fill(session, order, fill_price, now):
     )
     holding.qty -= order.qty
     holding.updated_at = now
+    # Cancel stale protection on manual sales. A bracket fill preserves
+    # other lots unless the entire holding is gone.
     if holding.qty == 0:
         session.delete(holding)
+    if not order.is_exit or holding.qty == 0:
+        cancel_open_exits(
+            session, user_id=order.user_id, symbol=order.symbol,
+            exchange=order.exchange, product="CNC", side="SELL", now=now,
+            exclude_id=order.id, remaining=holding.qty,
+        )
 
     adjust_funds(session, order.user_id, proceeds, now)
     _settlement(session, order, f"{order.symbol} sell", pnl, now)
@@ -210,10 +234,9 @@ def create_exit_pair(
     group_id,
     now,
 ):
-    """Build the SL and TP exit orders for a bracket or an exit request.
-
-    Only a CNC BUY exit blocks cash; the debit is part of this transaction.
-    """
+    """Create exits for a delivery holding or an intraday position."""
+    if product == "CNC" and side != "SELL":
+        raise ValueError("Delivery exits must sell holdings")
     legs = []
     if sl_trigger > 0:
         legs.append(("SL-M", sl_trigger, sl_trigger))
@@ -224,10 +247,6 @@ def create_exit_pair(
     for order_type, price, trigger in legs:
         price = quantize(price, PRICE)
         trigger = quantize(trigger, PRICE)
-        if blocks_cash(is_exit=True, side=side, product=product):
-            adjust_funds(
-                session, user_id, -quantize(Decimal(qty) * price, CASH), now
-            )
         order = Order(
             id=new_id(),
             user_id=user_id,
@@ -355,12 +374,7 @@ def cancel_sibling_exits(session, order, now):
 
 
 def fill_order(session, order, fill_price, now):
-    """Settle a locked OPEN order, finalise its status and cancel siblings.
-
-    The book moves first; only a settled fill adjusts an SL-M order's blocked
-    cash from its stored price to the live fill price, so a rejected order is
-    never adjusted and then refunded.
-    """
+    """Settle a locked OPEN order, finalise its status and cancel siblings."""
     fill_price = quantize(decimal_from(fill_price), PRICE)
 
     if order.is_exit and order.product == "MIS":
@@ -373,20 +387,6 @@ def fill_order(session, order, fill_price, now):
             outcome = "rejected"
 
     if outcome == "settled":
-        # The SL-M placement blocked the stored price, but the fill happened
-        # at the live one. Adjust only once the fill is certain, so a rejected
-        # order does not receive the adjustment and the refund on top.
-        if (
-            order.type == "SL-M"
-            and blocks_cash(
-                is_exit=order.is_exit, side=order.side, product=order.product
-            )
-            and order.price != fill_price
-        ):
-            blocked = quantize(Decimal(order.qty) * order.price, CASH)
-            actual = quantize(Decimal(order.qty) * fill_price, CASH)
-            adjust_funds(session, order.user_id, blocked - actual, now)
-
         _transition(
             session,
             order,

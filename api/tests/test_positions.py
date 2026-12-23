@@ -41,7 +41,7 @@ def test_returns_only_the_cookie_users_positions(
     )
     book_position_factory(other, symbol="TCS")
 
-    response = book_client.get("/api/positions", cookies={"token": _token(book_user)})
+    response = book_client.get("/api/positions", headers={"Cookie": "token=" + _token(book_user)})
 
     assert response.status_code == 200
     assert [p["symbol"] for p in response.json()] == ["INFY", "RELIANCE"]
@@ -54,7 +54,7 @@ def test_response_shape_and_joined_quote(
     market_instrument_factory(symbol="INFY", ltp=1520.0, source_time=NOW)
 
     body = book_client.get(
-        "/api/positions", cookies={"token": _token(book_user)}
+        "/api/positions", headers={"Cookie": "token=" + _token(book_user)}
     ).json()
 
     assert len(body) == 1
@@ -83,18 +83,19 @@ def test_response_shape_and_joined_quote(
     assert row["createdAt"] == "2026-09-01T04:15:30.123Z"
 
 
-def test_missing_quote_falls_back_to_zero(
+def test_missing_quote_leaves_mark_unavailable(
     book_client, book_user, book_position_factory
 ):
     book_position_factory(book_user, symbol="INFY")
     row = book_client.get(
-        "/api/positions", cookies={"token": _token(book_user)}
+        "/api/positions", headers={"Cookie": "token=" + _token(book_user)}
     ).json()[0]
-    assert row["ltp"] == 0
+    assert row["ltp"] is None
+    assert row["entry"] > 0
 
 
 def test_empty_positions_returns_empty_list(book_client, book_user):
-    response = book_client.get("/api/positions", cookies={"token": _token(book_user)})
+    response = book_client.get("/api/positions", headers={"Cookie": "token=" + _token(book_user)})
     assert response.status_code == 200
     assert response.json() == []
 
@@ -129,7 +130,7 @@ def test_square_off_long_uses_canonical_quote_and_records_settlement(
     market_instrument_factory(symbol="INFY", ltp=1550.0, source_time=NOW)
 
     response = book_client.post(
-        f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
+        f"/api/positions/{position.id}/square-off", headers={"Cookie": "token=" + _token(book_user)}
     )
 
     assert response.status_code == 200
@@ -180,7 +181,7 @@ def test_square_off_prefers_the_live_quote(
     market_instrument_factory(symbol="INFY", ltp=1550.0, source_time=NOW)
 
     response = book_client.post(
-        f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
+        f"/api/positions/{position.id}/square-off", headers={"Cookie": "token=" + _token(book_user)}
     )
 
     assert response.status_code == 200
@@ -203,7 +204,7 @@ def test_square_off_short_pnl_sign(
     market_instrument_factory(symbol="INFY", ltp=190.0, source_time=NOW)
 
     response = book_client.post(
-        f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
+        f"/api/positions/{position.id}/square-off", headers={"Cookie": "token=" + _token(book_user)}
     )
 
     assert response.status_code == 200
@@ -219,10 +220,10 @@ def test_second_square_off_returns_404(
     market_instrument_factory(symbol="INFY", ltp=1520.0, source_time=NOW)
 
     first = book_client.post(
-        f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
+        f"/api/positions/{position.id}/square-off", headers={"Cookie": "token=" + _token(book_user)}
     )
     second = book_client.post(
-        f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
+        f"/api/positions/{position.id}/square-off", headers={"Cookie": "token=" + _token(book_user)}
     )
 
     assert first.status_code == 200
@@ -247,7 +248,7 @@ def test_square_off_checks_the_provider_and_cache_timestamps(
     )
 
     response = book_client.post(
-        f"/api/positions/{position.id}/square-off", cookies={"token": _token(book_user)}
+        f"/api/positions/{position.id}/square-off", headers={"Cookie": "token=" + _token(book_user)}
     )
 
     if cache_age == timedelta(minutes=1):
@@ -270,12 +271,12 @@ def test_square_off_errors(
     market_instrument_factory,
     monkeypatch,
 ):
-    cookie = {"token": _token(book_user)}
+    cookie = {"Cookie": "token=" + _token(book_user)}
     # Keep this test offline; there is no provider quote for any symbol.
     monkeypatch.setattr("api.routes.positions.fetch_quote", lambda symbol: None)
 
     missing = book_client.post(
-        "/api/positions/64b7f1c2a1b2c3d4e5f60718/square-off", cookies=cookie
+        "/api/positions/64b7f1c2a1b2c3d4e5f60718/square-off", headers=cookie
     )
     assert missing.status_code == 404
     assert missing.json() == {"message": "Position not found"}
@@ -283,12 +284,12 @@ def test_square_off_errors(
     other = book_user_factory()
     foreign = book_position_factory(other, symbol="INFY", product="MIS")
     foreign_response = book_client.post(
-        f"/api/positions/{foreign.id}/square-off", cookies=cookie
+        f"/api/positions/{foreign.id}/square-off", headers=cookie
     )
     assert foreign_response.status_code == 404
 
     cnc = book_position_factory(book_user, symbol="TCS", product="CNC")
-    not_mis = book_client.post(f"/api/positions/{cnc.id}/square-off", cookies=cookie)
+    not_mis = book_client.post(f"/api/positions/{cnc.id}/square-off", headers=cookie)
     assert not_mis.status_code == 400
     assert not_mis.json() == {
         "message": "Only MIS positions can be squared off here"
@@ -297,7 +298,7 @@ def test_square_off_errors(
     # No provider quote and no canonical quote row: no usable price.
     no_price = book_position_factory(book_user, symbol="WIPRO", product="MIS")
     no_price_response = book_client.post(
-        f"/api/positions/{no_price.id}/square-off", cookies=cookie
+        f"/api/positions/{no_price.id}/square-off", headers=cookie
     )
     assert no_price_response.status_code == 400
     assert no_price_response.json() == {

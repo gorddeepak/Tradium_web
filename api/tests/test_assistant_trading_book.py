@@ -98,6 +98,21 @@ def test_portfolio_snapshot_for_an_empty_book(
     assert result["summary"].endswith("Top mover: none.")
 
 
+def test_portfolio_snapshot_handles_a_flat_quote(
+    book_user, book_session_factory, book_holding_factory, market_instrument_factory
+):
+    market_instrument_factory(symbol="INFY", ltp=1500, day_change_pct=0)
+    book_holding_factory(book_user, symbol="INFY", qty=5, avg_price="1400")
+
+    result = assistant.portfolio_snapshot(book_user, book_session_factory)
+
+    assert result["holdingsCount"] == 1
+    assert result["data"]["value"] == 7500
+    assert result["data"]["pnl"] == 500
+    assert result["data"]["dayPnl"] == 0
+    assert result["data"]["dayPnlPct"] == 0
+
+
 def test_holdings_snapshot_keeps_the_mongoose_field_names(
     book_user,
     book_session_factory,
@@ -142,12 +157,32 @@ def test_holdings_snapshot_keeps_the_mongoose_field_names(
             "exchange": "NSE",
             "quantity": 1,
             "avgPrice": 3000.0,
-            "ltp": 0.0,
-            "dayChangePct": 0.0,
+            "ltp": None,
+            "dayChangePct": None,
         },
     ]
-    assert snapshot["summary"].startswith("Holdings 2 items, total value ₹25,000")
-    assert "top: RELIANCE 10@2500.0" in snapshot["summary"]
+    assert snapshot["summary"].startswith("Holdings 2 items, partial value ₹25,000")
+    assert "top: RELIANCE 10@2500" in snapshot["summary"]
+    assert snapshot["unpricedCount"] == 1
+
+    portfolio = assistant.portfolio_snapshot(book_user, book_session_factory)
+    assert portfolio["unpricedCount"] == 1
+    assert portfolio["data"]["invested"] == 27005
+    assert portfolio["data"]["value"] == 25000
+    assert portfolio["data"]["pnl"] == 995
+
+
+@pytest.mark.parametrize("side", ["LONG", "SHORT"])
+def test_unpriced_position_has_no_nova_pnl(
+    book_user, book_session_factory, book_position_factory, side
+):
+    book_position_factory(book_user, side=side, qty=5, entry=200)
+
+    result = assistant.positions_snapshot(book_user, book_session_factory)
+    assert result["unpricedCount"] == 1
+    assert result["data"][0]["entryPrice"] == 200
+    assert result["data"][0]["currentPrice"] is None
+    assert result["data"][0]["pnl"] is None
 
 
 def test_positions_snapshot_direction_and_cross_user_isolation(

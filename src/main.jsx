@@ -5,10 +5,9 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import LandingPage from "./pages/LandingPage";
 import NotFound from "./pages/NotFound";
 
+import { AuthProvider } from "./features/auth/AuthContext";
 import Login from "./features/auth/pages/Login";
 import Signup from "./features/auth/pages/Signup";
-import { AuthProvider } from "./features/auth/AuthContext";
-import { AssistantProvider } from "./features/assistant/AssistantContext";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import { FundsProvider } from "./features/dashboard/FundsContext";
@@ -52,45 +51,42 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <AssistantProvider>
-          <ErrorBoundary>
-            <Suspense fallback={<PageChunkSpinner />}>
-              <Routes>
-                <Route path="/" element={<LandingPage />} />
-                <Route path="/signup" element={<Signup />} />
-                <Route path="/login" element={<Login />} />
+        <ErrorBoundary>
+          <Suspense fallback={<PageChunkSpinner />}>
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/signup" element={<Signup />} />
+              <Route path="/login" element={<Login />} />
 
-                <Route
-                  path="/dashboard"
-                  element={
-                    <ProtectedRoute>
-                      <FundsProvider>
-                        <Dashboard />
-                      </FundsProvider>
-                    </ProtectedRoute>
-                  }
-                >
-                  <Route index element={<DashboardHome />} />
-                  <Route path="holdings" element={<Holdings />} />
-                  <Route path="markets" element={<Markets />} />
-                  <Route path="positions" element={<Positions />} />
-                  <Route path="orders" element={<Orders />} />
-                  <Route path="watchlist" element={<WatchList />}>
-                    {/* The detail pane fills WatchList's <Outlet />; the index is
-                        the placeholder before a symbol is picked. */}
-                    <Route index element={<InstrumentEmpty />} />
-                    <Route path=":symbol" element={<InstrumentDetail />} />
-                  </Route>
-                  <Route path="funds" element={<Funds />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <FundsProvider>
+                      <Dashboard />
+                    </FundsProvider>
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<DashboardHome />} />
+                <Route path="holdings" element={<Holdings />} />
+                <Route path="markets" element={<Markets />} />
+                <Route path="positions" element={<Positions />} />
+                <Route path="orders" element={<Orders />} />
+                <Route path="watchlist" element={<WatchList />}>
+                  {/* The detail pane fills WatchList's <Outlet />; the index is
+                      the placeholder before a symbol is picked. */}
+                  <Route index element={<InstrumentEmpty />} />
+                  <Route path=":symbol" element={<InstrumentDetail />} />
                 </Route>
+                <Route path="funds" element={<Funds />} />
+              </Route>
 
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </Suspense>
-              {/* Sonner's Toaster — toast() calls were silently dropped without it. */}
-              <Toaster position="bottom-right" toastOptions={{ duration: 2500 }} />
-          </ErrorBoundary>
-        </AssistantProvider>
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
+          <Toaster position="bottom-right" toastOptions={{ duration: 2500 }} />
+        </ErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>
