@@ -1,7 +1,4 @@
-/* Run with: npm run test:quotes
-
-   These pin the rules that stop an older price from overwriting a newer one.
-   They are plain functions, so no browser or React is involved. */
+/* Quote merge tests run with npm run test:quotes. */
 
 import test from "node:test";
 import assert from "node:assert/strict";

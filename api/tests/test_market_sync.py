@@ -1,10 +1,4 @@
-"""Focused tests for the quote provider, market-hours gate and market sync.
-
-No network: the provider is patched at the seam
-(`api.market_data._request_quotes` / `fetch_quotes` / `fetch_sector`). Database
-writes and reads use PostgreSQL and are skipped unless TEST_DATABASE_URL is
-set; there is no SQLite fallback. MongoDB is no longer touched by market sync.
-"""
+"""Focused tests for the quote provider, market-hours gate and market sync."""
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -313,10 +307,7 @@ def test_the_cooldown_blocks_even_a_cached_crumb(monkeypatch):
 # --------------------------------------------------------------------------
 # The cookie-free fallback
 # --------------------------------------------------------------------------
-#
-# Yahoo rate limits the cookie/crumb handshake from datacenter IPs, which is
-# what production sees on Render. The spark endpoint returns the same prices
-# without a crumb, so it is the second attempt.
+# Exercise the cookie-free Spark fallback when Yahoo's crumb flow is throttled.
 
 
 class _SparkResponse:
@@ -727,9 +718,7 @@ def test_a_provider_failure_does_not_clear_the_cache(
 def test_backfill_fills_only_pending_stock_instruments(
     postgres_session_factory, market_instrument_factory, monkeypatch
 ):
-    # Instruments are seeded directly: a market sync would also register the
-    # other 50 symbols of the universe, which are sector-less too and would
-    # consume the batch cap. Backfill only reads instruments.
+    # Seed only the instruments under test so the batch cap is deterministic.
     market_instrument_factory(symbol="INFY", name="Infosys", quote=False)
     market_instrument_factory(symbol="TCS", name="TCS", quote=False)
     market_instrument_factory(

@@ -1,14 +1,4 @@
-"""End-to-end live-quote test: mock provider -> decoder -> feed -> service -> WS -> PostgreSQL.
-
-The unit suites replace one layer at a time. This file replaces only the
-upstream socket, so the rest is the real stack: the real protobuf decoder, the
-real ``YahooQuoteFeed`` (including reconnect), the real ``QuoteService``, the
-real quote hub and the real ``latest_quotes`` upsert.
-
-Requires ``TEST_DATABASE_URL`` naming a disposable ``*_test`` database; the
-``postgres_*`` fixtures in ``conftest.py`` skip the module when it is unset.
-No real Yahoo socket is opened here.
-"""
+"""End-to-end live-quote test: mock provider -> decoder -> feed -> service -> WS -> PostgreSQL."""
 
 import asyncio
 import base64

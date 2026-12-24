@@ -1,13 +1,4 @@
-"""PostgreSQL-backed tests for the /api/auth routes.
-
-Phase 3B1 moved user identity to PostgreSQL, so these replace the previous
-mongomock assertions. Like test_postgres_migration.py they run only when
-TEST_DATABASE_URL points at a disposable PostgreSQL database whose name ends
-in "_test"; there is no SQLite fallback.
-
-The app needs no MongoDB, so the client fixture overrides only the PostgreSQL
-session dependency.
-"""
+"""PostgreSQL-backed tests for the /api/auth routes."""
 
 import os
 import re
@@ -39,10 +30,7 @@ TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "").strip()
 PASSWORD = "hunter2hunter2"
 NOW = datetime(2026, 10, 25, 12, 0, 0, 123000, tzinfo=timezone.utc)
 
-# Produced by the npm `bcrypt` package (cost 10):
-#   bcrypt.hash("correct horse battery staple", 10)
-# Fixed here so the test proves Python's bcrypt reads hashes written by the
-# Node app, which is the format existing user records contain.
+# Node bcrypt fixture verifies Python can read existing password hashes.
 NODE_BCRYPT_HASH = "$2b$10$ms7JrEUixd/kZ.vTmJ/ypOdTdD3tMUaA65XQW52UBInnEWMnJN.YC"
 NODE_PASSWORD = "correct horse battery staple"
 

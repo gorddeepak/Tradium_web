@@ -1,17 +1,4 @@
-"""Integration tests against a real PostgreSQL database.
-
-Skipped unless TEST_DATABASE_URL points at a disposable database whose name
-ends in "_test". Example:
-
-    TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5433/tradium_phase3c2_test \
-        python -m pytest api/tests/test_postgres_integration.py
-
-Phase 3C2 moved the trading book (holdings, positions, orders, funds,
-transactions) to PostgreSQL, and Phase 3C2B moved the last readers —
-``/api/portfolio/history``'s live point, the daily snapshot and Nova's
-trading-book tools — with it. These tests exercise those paths against the
-real database instead of mocks.
-"""
+"""Integration tests against a real PostgreSQL database."""
 
 import secrets
 from datetime import datetime, timedelta, timezone

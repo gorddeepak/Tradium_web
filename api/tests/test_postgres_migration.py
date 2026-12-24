@@ -1,10 +1,4 @@
-"""PostgreSQL migration tests.
-
-These run only when TEST_DATABASE_URL points at a disposable PostgreSQL
-database whose name ends in "_test". If it is unset the module is skipped;
-there is no SQLite fallback. The fixture drops the known tables, then Alembic
-creates the schema from revision 0001.
-"""
+"""PostgreSQL migration tests."""
 
 import os
 from datetime import datetime, timezone

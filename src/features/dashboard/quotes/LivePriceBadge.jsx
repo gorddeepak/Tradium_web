@@ -3,12 +3,7 @@ import { isQuoteStale } from "./quoteMerge";
 import { useQuoteStatus } from "./QuoteContext";
 import { cn } from "@/utils/utils";
 
-/* Honest feed state, not a decoration.
-
-   Live:        the upstream stream is connected and ticks are arriving.
-   Reconnecting: enabled, but the upstream socket is down.
-   Polling:     LIVE_QUOTES_ENABLED is off; prices come from the REST sync.
-   Offline:     the browser's own socket is down and is retrying. */
+/* Shows whether prices are live, reconnecting, polling, or offline. */
 function badgeState(status, connected) {
   if (!connected) {
     return {

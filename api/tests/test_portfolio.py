@@ -1,11 +1,4 @@
-"""Focused tests for GET /api/portfolio/history.
-
-Historical points come from PostgreSQL `portfolio_snapshots` (Phase 3C1); the
-live today point reads the PostgreSQL book and its quote cache (Phase 3C2B).
-Covers the window/filtering, the label format, the legacy `invested: null` gap,
-and the live today point. Authentication and database-failure behaviour are
-shared with the holdings suite and not repeated here.
-"""
+"""Focused tests for GET /api/portfolio/history."""
 
 import os
 import secrets

@@ -1,14 +1,4 @@
-"""Port of server/utils/marketHours.js.
-
-Mon-Fri 09:15-15:30 IST. There is no exchange holiday calendar: on a holiday
-Yahoo simply serves the last close, which is the behaviour the Express app has
-and therefore the behaviour preserved here.
-
-The Express version formats a Date through ``toLocaleString("en-US", {
-timeZone: "Asia/Kolkata" })``. India has no daylight saving, so a fixed +05:30
-offset is exactly equivalent and avoids depending on the ``tzdata`` package,
-which is not installed on this machine.
-"""
+"""India market-session time checks."""
 
 from datetime import datetime, timedelta, timezone
 

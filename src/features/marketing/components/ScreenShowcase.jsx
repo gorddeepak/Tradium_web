@@ -8,9 +8,7 @@ import ordersImg from "@/assets/screenshots/app-orders.png";
 import fundsImg from "@/assets/screenshots/app-funds.png";
 import marketsImg from "@/assets/screenshots/app-markets.png";
 
-/* Real screenshots of the running app. No links here — every dashboard route
-   is behind auth; the signup CTA is the way in. Each row reveals on its own
-   useReveal. */
+/* Authenticated product screenshots; the signup CTA is the entry point. */
 
 const screens = [
   {

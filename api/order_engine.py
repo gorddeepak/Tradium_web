@@ -1,15 +1,4 @@
-"""Fill handling for the PostgreSQL trading book.
-
-Port of ``server/utils/executeOrder.js`` with the Phase 3C2 transaction rules:
-the caller locks the order row and owns the surrounding transaction, and this
-module moves the book, settles MIS exits, finalises the order status and
-cancels OCO siblings. Every function takes the same session, so a business
-rejection rolls back with the rest of the flow.
-
-Business validation happens before any book mutation. A rejection therefore
-leaves the order's stored ``filled``/``price`` untouched and only changes its
-status; the caller refunds blocked cash once, tied to that transition.
-"""
+"""Fill handling for the PostgreSQL trading book."""
 
 from decimal import Decimal
 

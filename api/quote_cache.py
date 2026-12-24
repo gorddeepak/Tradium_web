@@ -1,23 +1,4 @@
-"""The in-memory latest-quote cache used by the live feed.
-
-One dictionary keyed by the application's canonical symbol (``INFY``,
-``^NSEI``), shared by every FastAPI task and thread in the process. It is not
-a source of truth: PostgreSQL's ``latest_quotes`` still owns persistence and
-the REST reads. The cache exists so a browser can receive a tick before the
-coalesced database write happens.
-
-Two rules keep an older price from beating a newer one:
-
-- A live tick is only accepted when its provider ``source_time`` is strictly
-  newer than the cached one. Equal times are ignored, which also absorbs the
-  duplicate frame a reconnect can deliver.
-- ``restore`` never overwrites a live tick. A value loaded from PostgreSQL is
-  marked ``live=False`` so a frame can never claim it was freshly received.
-
-``source_time`` (the provider's market time) and ``received_at`` (when this
-process saw the frame) stay separate. ``received_at`` is ``None`` for restored
-rows, which is how the frontend tells a persisted quote from a live tick.
-"""
+"""Thread-safe in-memory cache for the latest live quotes."""
 
 import math
 import threading

@@ -1,10 +1,4 @@
-"""Tests for the generic quote WebSocket route.
-
-These need no PostgreSQL: authentication reads the JWT, and the snapshot comes
-from the in-memory cache. The watchlist endpoint keeps its own suite in
-``test_watchlist_stream.py``; this file only checks that the general channel
-authenticates, reports status and delivers frames.
-"""
+"""Tests for the generic quote WebSocket route."""
 
 from datetime import datetime, timezone
 import time

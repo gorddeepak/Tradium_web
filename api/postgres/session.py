@@ -1,9 +1,4 @@
-"""PostgreSQL engine and session management.
-
-Authentication calls this module at request time (Phase 3B1); nothing
-connects during application startup. The engine is created on first use so
-importing the schema never requires a database.
-"""
+"""PostgreSQL engine and session management."""
 
 from collections.abc import Iterator
 

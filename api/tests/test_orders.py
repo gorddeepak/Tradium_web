@@ -1,9 +1,4 @@
-"""PostgreSQL-backed tests for /api/orders: listing, placement validation,
-cash blocking, MARKET fills, cancellation/refunds and exit orders.
-
-Every write commits in one database transaction, so these tests also assert the
-book side effects of each request rather than only the response body.
-"""
+"""PostgreSQL-backed tests for /api/orders: listing, placement validation,."""
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal

@@ -1,10 +1,4 @@
-"""Tests for live watchlist quotes over WebSockets.
-
-Authentication uses the same ``token`` cookie as the REST routes. The delivery
-tests seed PostgreSQL directly, then call the publisher the way ``price_sync``
-does after its commit. ``test_price_sync_publishes_after_persisting`` covers
-that job seam end to end with the provider patched out.
-"""
+"""Tests for live watchlist quotes over WebSockets."""
 
 import secrets
 import time

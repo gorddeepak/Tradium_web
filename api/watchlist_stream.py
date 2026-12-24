@@ -1,19 +1,4 @@
-"""Live watchlist price delivery over WebSockets.
-
-The REST route stays the source of the initial list. This module only pushes
-price changes after ``price_sync`` has committed them to PostgreSQL, so a
-client never sees a price that is not in ``latest_quotes``.
-
-Membership comes from ``watchlists`` on every publish, not from a copy taken
-at connect time. That keeps add/remove working while a socket is open and
-makes per-user isolation a property of the query: a connection only ever
-receives rows whose ``user_id`` matches the JWT that opened it.
-
-``price_sync`` runs on a scheduler thread while FastAPI serves sockets on the
-event loop, so ``publish`` schedules sends with
-``asyncio.run_coroutine_threadsafe``. No extra service, queue or dependency is
-involved.
-"""
+"""Authenticated WebSocket delivery for watchlist price updates."""
 
 import asyncio
 import logging

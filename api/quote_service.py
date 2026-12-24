@@ -1,28 +1,4 @@
-"""The live quote service: upstream feed -> cache -> browser, plus persistence.
-
-One instance per FastAPI process (``quote_service`` at the bottom). It owns:
-
-- the upstream Yahoo connection, on its own thread and event loop;
-- the shared in-memory cache (``api/quote_cache.py``);
-- immediate browser delivery through the generic quote hub;
-- a coalesced ``latest_quotes`` write every ``LIVE_QUOTES_FLUSH_SECONDS``.
-
-Ordering matters and is deliberate:
-
-1. The cache is updated and the frame is published **before** PostgreSQL. A
-   browser can therefore see a tick the database has not received yet; that is
-   the point of the cache. The frame says ``live: true`` and ``receivedAt`` is
-   the receipt time.
-2. The database write is batched, keeps only the newest tick per symbol, and on
-   failure leaves the pending entry in place for the next flush. A failed write
-   is never reported as a successful one.
-3. A value restored from ``latest_quotes`` is ``live: false`` and has no
-   ``receivedAt``: it is the last persisted quote, not a tick.
-
-The scheduled REST sync stays the fallback. When the feed is connected the
-jobs stop publishing polling frames, so a slower poll cannot overwrite a
-newer streamed price in the browser.
-"""
+"""Live quote flow from Yahoo to cache, browser, and PostgreSQL."""
 
 from collections import deque
 import asyncio
@@ -266,9 +242,7 @@ class QuoteService:
                 to_json_value(quote.received_at) if quote.received_at else None
             ),
             "live": quote.live,
-            # A value seeded from latest_quotes at startup. It is a fast first
-            # paint, not a price update, so the frontend must not let it block
-            # the REST row that polling keeps refreshing.
+            # A restored quote is a seed, not a fresh update.
             "restored": not quote.live,
             "stale": is_stale(quote, moment, self.stale_seconds),
         }

@@ -1,11 +1,4 @@
-"""Focused tests for the PostgreSQL price sync.
-
-The provider seam is patched and the market-hours gate is forced open or
-closed per test, so nothing here touches the network or the wall clock.
-Price sync now owns only the canonical ``instruments``/``latest_quotes``
-cache; holdings and positions read their prices through the join, so there is
-no Mongo book row to mirror. Order matching lives in ``test_order_fills.py``.
-"""
+"""Focused tests for the PostgreSQL price sync."""
 
 import secrets
 from datetime import datetime, timezone

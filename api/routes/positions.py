@@ -1,13 +1,4 @@
-"""Port of server/routes/positionsRoutes.js, now backed by PostgreSQL.
-
-The Express routes are:
-    router.get("/", protect, ...)                    // GET /api/positions
-    router.post("/:id/square-off", protect, ...)     // POST /api/positions/:id/square-off
-
-Positions store no price: ``ltp`` is joined from ``latest_quotes``. Square-off
-needs a fresh provider or cached quote. Position closure, settlement, the closing
-order and exit cancellation commit together.
-"""
+"""Position and square-off API routes."""
 
 from decimal import Decimal
 

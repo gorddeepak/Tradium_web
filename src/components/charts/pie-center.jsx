@@ -8,16 +8,7 @@ import {
 import { ChartStatFlow, defaultChartStatFlowFormat } from "./chart-stat-flow";
 import { usePieHover, usePieStable } from "./pie-context";
 
-/**
- * PieCenter displays content in the center of a donut/pie chart.
- *
- * This component renders as pure HTML (not inside SVG foreignObject) to avoid
- * Safari's WebKit bug #23113 where HTML content with CSS transforms/opacity
- * inside foreignObject renders at incorrect positions.
- *
- * The parent PieChart uses CSS Grid stacking to overlay this HTML content
- * on top of the SVG slices.
- */
+/** HTML overlay for donut-chart center content. */
 export function PieCenter({
   defaultLabel = "Total",
   formatOptions = defaultChartStatFlowFormat,

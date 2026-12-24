@@ -1,16 +1,4 @@
-"""Port of the read route in server/routes/portfolioRoutes.js.
-
-The Express route is:
-    router.get("/history", protect, async (req, res) => { ... });
-
-The daily snapshots are canonical in PostgreSQL (Phase 3C1) and store the IST
-calendar day. Since Phase 3C2B the live "today" point comes from the same
-PostgreSQL book as the snapshot job, so the chart and the stored row share one
-calculation (``trading_book.portfolio_totals``).
-
-The Express code formatted labels with the server's local zone; IST is used
-here so the labels are deterministic and match the intended environment.
-"""
+"""Portfolio history API route."""
 
 from datetime import datetime, timedelta, timezone
 

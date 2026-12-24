@@ -1,9 +1,4 @@
-"""Focused tests for the Yahoo streamer frame decoder.
-
-The frames in fixtures/yahoo_stream_frames.json were captured from the live
-streamer during a market session, so these tests pin the real wire format
-rather than a guess about it. No network is used.
-"""
+"""Focused tests for the Yahoo streamer frame decoder."""
 
 import base64
 import json

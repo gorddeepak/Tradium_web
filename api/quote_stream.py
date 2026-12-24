@@ -1,25 +1,4 @@
-"""Shared live-quote delivery for any authenticated page.
-
-``watchlist_stream`` owns the watchlist frame shape: one row per watchlist
-entry, carrying that entry's ``_id``. This module is the general channel. A
-client subscribes to symbols and receives a quote for each one, so Markets,
-Holdings, Positions and the instrument detail pane share a single delivery
-mechanism.
-
-Two properties are deliberate and load-bearing:
-
-- **The hub stores no prices.** It is a subscriber registry only. Frames come
-  either from the live cache (``api/quote_service.py``) or from
-  ``latest_quotes`` after a job commits, and both paths go through here.
-- **Someone watching a symbol keeps it quoted.** ``subscribed_symbols`` is
-  read by ``price_sync`` and added to its otherwise book-derived symbol set.
-  Opening a detail page for a stock nobody holds therefore gets updates
-  without widening the permanent provider load.
-
-Live ticks are published immediately by ``QuoteService``. The scheduled REST
-sync still publishes persisted rows when the upstream feed is not streaming,
-so a deployment without ``LIVE_QUOTES_ENABLED`` behaves as it did before.
-"""
+"""Shared authenticated WebSocket delivery for live quotes."""
 
 import asyncio
 import logging

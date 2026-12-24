@@ -1,11 +1,4 @@
-/* Pure quote-merging rules, shared by every page and by the unit tests.
-
-   Price updates arrive from two sources: the REST poll and the WebSocket
-   stream. The stream is newer while it runs, so an update without a provider
-   `sourceTime` must never replace a live quote that has one. A restored cache
-   value (`restored: true`) is only a seed, so it must never block the REST row
-   that polling keeps refreshing. Everything here is a plain function with no
-   React or network dependency. */
+/* Merge REST and stream quotes without letting older data replace newer ticks. */
 
 export function normalizeSymbol(value) {
   return String(value || "").trim().toUpperCase();
@@ -36,9 +29,7 @@ function ageTime(quote) {
 export function isOlderQuote(current, update) {
   const currentTime = quoteTime(current);
   if (update?.restored === true && currentTime === null) {
-    // A restored cache value is a fast first paint of the same table the REST
-    // row came from. Letting it overwrite the row would freeze a page after
-    // the feed drops, when polling is the only source that still moves.
+    // Restored values are seeds and must not block later REST refreshes.
     return true;
   }
 

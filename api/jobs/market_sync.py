@@ -1,19 +1,4 @@
-"""Port of server/jobs/marketSync.js, persisted in PostgreSQL.
-
-Refreshes the shared market cache from one batched Yahoo quote request, then
-fills in sectors a few at a time.
-
-Two details are load-bearing and were observed rather than assumed:
-
-- Quote sync never writes ``sector``. The backfill owns that field, so a price
-  cycle must not blank it. The instrument upsert therefore leaves sector alone.
-- A quote without a usable price never overwrites the stored quote. Provider
-  failures leave the last good cache untouched: stale prices beat an empty
-  Markets page.
-
-``updated_at`` is the quote receipt time; ``source_time`` is the provider's
-market time and stays ``NULL`` when Yahoo does not send one.
-"""
+"""Refresh the shared market and instrument cache."""
 
 import logging
 import threading
@@ -100,11 +85,7 @@ def sync_quotes(session_factory):
 
     cached = persist_market_quotes(session_factory, entries)
     if cached:
-        # Markets reads the 53-symbol universe, and price_sync only quotes the
-        # symbols in a book. Publishing here is what makes Markets move: after
-        # this commit, every browser watching a constituent gets the new row.
-        # While the live feed is connected it already sent the tick, so skip
-        # the slower polling frame.
+        # Publish subscribed market symbols only when the live feed is idle.
         if not quote_service.is_streaming():
             publish_live_quotes(
                 session_factory,

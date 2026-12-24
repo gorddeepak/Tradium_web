@@ -1,16 +1,4 @@
-"""Port of the instrument routes in server/routes/instrumentRoutes.js.
-
-The Express routes are:
-    router.get("/search", protect, ...);            // local cache, no Yahoo call
-    router.get("/lookup/:symbol", protect, ...);    // live quote
-    router.get("/:symbol", protect, ...);           // live quote, more fields
-    router.get("/:symbol/candles", protect, ...);   // Yahoo chart()
-
-Declaration order matters in Express: "/search" and "/lookup/:symbol" come
-before "/:symbol", so "search" and "lookup" are never read as symbols. FastAPI
-matches by path shape, so the same routes coexist without the ordering rule --
-but the paths are registered in the same order to keep that obvious.
-"""
+"""Instrument search, quote, and candle API routes."""
 
 import logging
 
@@ -114,9 +102,7 @@ def instrument_candles(
     chart_range: str = Query(default="1M", alias="range"),
     user_id: str = Depends(require_user),
 ):
-    # Express wraps the whole handler in the router's error path: any failure,
-    # including an unknown symbol, is a 404 with this one message. It logs the
-    # provider message server-side and keeps it out of the response.
+    # Return a generic 404 and keep provider details in server logs.
     try:
         return fetch_candles(symbol, chart_range)
     except MarketDataError as err:

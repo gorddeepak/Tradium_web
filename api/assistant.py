@@ -1,14 +1,4 @@
-"""Nova: the Gemini-backed assistant and its read-only portfolio tools.
-
-This is the FastAPI port of server/controllers/assistantController.js and
-server/controllers/insightController.js. The prompts and tool descriptions are
-kept verbatim because they are behaviour. The tools only read data for the user
-resolved from the JWT; a user id is never accepted as a tool argument.
-
-Since Phase 3C2B every trading-book tool reads PostgreSQL; only the response
-field names and numbers stay Mongoose-shaped, because the model and the client
-already speak that shape.
-"""
+"""Nova's Gemini-backed assistant and read-only portfolio tools."""
 
 import json
 import math
@@ -43,6 +33,7 @@ PERSONALITY
 
 HOW TO ANSWER
 - Always ground answers in tool data — never guess numbers
+- Answer every explicit part of the user's question, including requested values that are zero
 - State when a valuation is partial or unavailable. A null price or P&L means unavailable.
 - After giving the requested info, add ONE brief, genuinely useful observation or follow-up when it's relevant — not on every single reply, only when there's something worth flagging (e.g. a position close to a stop-loss zone, a stock unusually flat, exposure concentrated in one sector)
 - If a question is ambiguous, ask a short clarifying question rather than assuming
@@ -51,14 +42,15 @@ HOW TO ANSWER
 - Keep replies tight — a few sentences, not paragraphs, unless the user is asking for a full rundown
 
 BOUNDARIES
-- Never give investment advice ("you should buy/sell X") — you can point out facts and patterns, not recommend action
-- If asked about something outside portfolio/positions/orders/watchlist/funds/market news, say plainly that's outside what you can help with here"""
+- Never give investment advice ("you should buy/sell X") or encourage deposits or order placement. You can point out facts and patterns, not recommend action.
+- If asked for current market news, say no news source is connected and do not invent a story or date.
+- If asked about something outside portfolio/positions/orders/watchlist/funds, say plainly that's outside what you can help with here"""
 
 PAGE_CONTEXT = {
     "dashboard": "This is the user's first view after login — make it feel like a sharp, confident briefing, not a dry stat. Lead with the most notable thing (biggest gain/loss driver), not just the total.",
-    "holdings": "Focus on which specific holding is driving today's performance — name the symbol if one stands out.",
+    "holdings": "Focus on the biggest known percentage mover and name the symbol if one stands out. topMovers contains percentage moves, not per-holding P&L contributions; never claim a holding caused a specific amount of aggregate day P&L unless contribution data is provided.",
     "positions": "Focus on risk/exposure and the single biggest mover (winner or loser), mentioning product type (CNC/MIS) if relevant.",
-    "orders": "Focus on execution health. Order statuses are EXECUTED, OPEN, CANCELLED and REJECTED — only OPEN orders are pending or working. Never describe a cancelled or rejected order as pending, and never lump the three non-executed statuses into one count.",
+    "orders": "Focus on execution health. When status counts are present, state OPEN, EXECUTED, CANCELLED, and REJECTED separately. Only OPEN orders are pending or working. Never describe CANCELLED or REJECTED orders as pending, and never combine CANCELLED and REJECTED as 'failed'.",
     "watchlist": "Focus on the biggest mover in the tracked list and overall sentiment (more advancing or declining), not a full rundown of every symbol.",
     "markets": "Focus on breadth (advancing vs declining) and the single biggest NIFTY 50 mover, naming the symbol. Mention the index level only if it moved notably.",
 }
@@ -79,6 +71,8 @@ Rules:
 - Lead with the single most important thing today — biggest mover, standout gain or loss — not the total first
 - Mention the overall number (day P&L) but as supporting context, not the headline
 - If something stands out (a big winner, a notable loss, unusual order activity), name it specifically with the symbol
+- Top movers contain percentage changes, not per-holding P&L contributions. Do not claim a holding caused a specific amount of aggregate P&L unless that contribution is present in the data.
+- Answer every requested metric, including zero values.
 - If nothing stands out (flat day, no notable movers), say so plainly and briefly rather than inventing drama
 - Max 2-3 short sentences, no bullet points, no markdown
 - Confident and direct tone — this is a briefing, not small talk
@@ -374,8 +368,7 @@ def orders_snapshot(user_id, status="all", limit=10, session_factory=None):
     return {"data": items, "summary": summary}
 
 
-# The agent is module-level so the tool schemas are registered once. The model,
-# deps and step limit are supplied per request by the route.
+# Register tool schemas once; supply model and dependencies per request.
 chat_agent = Agent(None, deps_type=NovaDeps, system_prompt=CHAT_SYSTEM_PROMPT)
 plain_agent = Agent(None)
 
@@ -406,7 +399,10 @@ def get_watchlist(ctx: RunContext[NovaDeps]) -> dict:
 
 @chat_agent.tool(name="getFunds")
 def get_funds(ctx: RunContext[NovaDeps]) -> dict:
-    """Get the user's available margin, used margin, and total balance."""
+    """Get available margin, used margin, blocked order cash, MIS margin, and realized P&L.
+
+    The tool does not return a total-balance value.
+    """
     return funds_snapshot(ctx.deps.user_id)
 
 
@@ -416,10 +412,13 @@ def get_orders(
     status: Literal["pending", "executed", "cancelled", "all"] = "all",
     limit: int = 10,
 ) -> dict:
-    """Get the user's recent orders. Can filter by status (pending, executed, cancelled) or by date range if the user mentions 'today', 'this week', etc.
+    """Get the user's recent orders, up to 50 rows, with status and creation time.
+
+    Filter by pending, executed, or cancelled status; use all to include every
+    status, including rejected orders. This tool does not filter by date range.
 
     Args:
         status: Filter orders by status; use 'all' if the user didn't specify.
-        limit: How many recent orders to return.
+        limit: Maximum number of recent orders to return, from 1 to 50.
     """
     return orders_snapshot(ctx.deps.user_id, status=status, limit=limit)

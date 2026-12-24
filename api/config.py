@@ -11,15 +11,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# Load api/.env explicitly, whatever the working directory. Without a path,
-# python-dotenv searches from the caller's directory and falls back to the
-# cwd in some launch modes, which is easy to get wrong. override=False keeps
-# real environment variables (e.g. a deployment's) ahead of this file.
+# Load api/.env independent of the working directory; environment values win.
 load_dotenv(Path(__file__).with_name(".env"))
 
-# The Vite dev server's origins. In production the
-# frontend is served by the API itself, so CORS_ORIGINS only needs to list
-# additional origins when the two are deployed separately.
+# Add Vite origins only when the frontend is deployed separately.
 VITE_DEV_ORIGINS = (
     "http://localhost:5173",
     "http://localhost:5174",
@@ -98,9 +93,7 @@ def get_ai_settings() -> AISettings:
     )
 
 
-# -- Live quote feed -------------------------------------------------------
-#
-# Off unless LIVE_QUOTES_ENABLED is set. The provider is unofficial.
+# Live quotes use an unofficial provider and are off unless enabled.
 
 
 def live_quotes_enabled() -> bool:

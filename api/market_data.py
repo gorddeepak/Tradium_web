@@ -1,21 +1,4 @@
-"""Market-data provider seam.
-
-Everything here talks to Yahoo Finance over REST. The operations are:
-
-- ``fetch_candles`` — historical OHLC for the instrument chart.
-- ``fetch_quote`` — the reduced ``{"ltp", "dayChangePct", "sourceTime"}`` shape
-  used by MARKET order placement and square-off, including the provider time
-  the fill guard needs.
-- ``fetch_quote_row`` — the raw Yahoo quote row, used by the two instrument
-  detail routes.
-- ``fetch_quotes`` / ``fetch_sector`` — the batch and profile reads behind the
-  market-data sync jobs.
-
-The candle and quote endpoints are not the same, and neither is trivial to
-reach: candles need no credentials, while the quote endpoints require a cookie
-plus a matching "crumb" token. ``_yahoo_session`` reproduces that handshake.
-The optional live feed is separate; see ``api/quote_feed.py``.
-"""
+"""Yahoo Finance REST client for quotes, candles, and company profiles."""
 
 import logging
 import math
@@ -42,18 +25,13 @@ YAHOO_PARAMS = {
     "lang": "en-US",
 }
 
-# The quote endpoints require a crumb. A bare request answers 401 "User is
-# unable to access this feature"; fc.yahoo.com hands out the cookie the crumb is
-# derived from. That bootstrap 404s by design -- the cookie is the point.
+# Yahoo quote endpoints require a cookie and matching crumb from fc.yahoo.com.
 COOKIE_BOOTSTRAP_URL = "https://fc.yahoo.com"
 CRUMB_URL = "https://query1.finance.yahoo.com/v1/test/getcrumb"
 QUOTE_URL = "https://query2.finance.yahoo.com/v7/finance/quote"
 QUOTE_SUMMARY_URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/{ticker}"
 
-# The quote endpoint above needs a cookie and a crumb, and Yahoo rate limits
-# that handshake from datacenter IPs (Render answers 429 on getcrumb). Spark
-# serves the same prices with no cookie, no crumb and no API key; it is the
-# fallback when the credentialled call fails. It carries no market cap.
+# Fall back to cookie-free Spark quotes when the crumb flow fails; Spark omits market cap.
 SPARK_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
 # Yahoo rejects more than 20 symbols per spark request with HTTP 400.
 SPARK_BATCH_SIZE = 20
@@ -83,16 +61,12 @@ CANDLE_RANGES = {
 # Anything unrecognised falls back to the Express default.
 DEFAULT_CANDLE_RANGE = (30, "1d")
 
-# One session for the process: the cookie and crumb are reused until Yahoo
-# rejects them. A lock because the sync job runs in a worker thread while
-# requests arrive on the event loop.
+# Share one locked Yahoo session across worker and event-loop requests.
 _session = None
 _crumb = None
 _session_lock = threading.Lock()
 
-# Yahoo answers 429 when it is rate limiting a caller. Retrying immediately
-# only makes the block longer, so every provider call shares one cooldown.
-# The delay starts at a minute and doubles up to fifteen minutes.
+# Share a 429 cooldown across provider calls, doubling from one to fifteen minutes.
 PROVIDER_BACKOFF_START_SECONDS = 60
 PROVIDER_BACKOFF_MAX_SECONDS = 15 * 60
 _provider_blocked_until = 0.0
@@ -525,10 +499,7 @@ def _request_chart(ticker, interval, period1, period2):
     Isolated so tests can supply a canned payload without touching the network.
     """
     params = dict(YAHOO_PARAMS, interval=interval, period1=period1, period2=period2)
-    # Charts need no cookie or crumb, and Yahoo rate limits the crumb handshake
-    # separately from this endpoint. Sharing that cooldown turned every chart
-    # into "Could not fetch candle data" while the quote fallback kept working,
-    # so this call ignores it and only records its own 429s.
+    # Keep chart throttling separate from the quote crumb cooldown.
     try:
         response = requests.get(
             CHART_URL.format(ticker=ticker),

@@ -1,15 +1,4 @@
-"""Port of server/routes/holdingsRoutes.js, now backed by PostgreSQL.
-
-The Express route is:
-    router.get("/", protect, async (req, res) => {
-      const holdings = await HoldingsModel.find({ user: req.userId });
-      res.json(holdings);
-    });
-
-The book stores quantity and cost basis only. ``ltp``/``dayChangePct`` come
-from ``latest_quotes`` and ``sector`` from ``instruments``, keeping the legacy
-response keys without a second copy of the price.
-"""
+"""Holdings API routes."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select

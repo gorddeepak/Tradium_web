@@ -1,6 +1,4 @@
-/* The eyebrow + display headline that opens each landing-page section.
-   `children` is the headline (spans and <br>s included); the sub-paragraph
-   stays at the call site because its size differs per section. */
+/* Eyebrow and display headline for a landing-page section. */
 export function SectionHeader({ eyebrow, children }) {
   return (
     <div>

@@ -11,15 +11,7 @@ import {
 import { QUOTES_STREAM_URL } from "@/services/api";
 import { mergeQuotesMap, normalizeSymbol } from "./quoteMerge";
 
-/* One shared quote socket for the whole dashboard.
-
-   Pages still paint from REST; this store only keeps the newest streamed
-   price for each symbol. A page subscribes to the symbols it is showing and
-   receives the merged quote, so Markets, Holdings, Positions, the watchlist
-   and the instrument pane all read the same value.
-
-   A dropped socket retries with backoff, except for 1008: the server rejected
-   the token, so retrying would loop forever. */
+/* One ref-counted quote socket serves the dashboard's subscribed symbols. */
 const QuoteContext = createContext(null);
 
 const RETRY_MS = 3000;
@@ -174,9 +166,7 @@ export function useQuoteStatus() {
   return { status: context.status, connected: context.connected };
 }
 
-/* Subscribe to `symbols` and return the live quotes this page has received,
-   keyed by symbol. The key is a sorted string so a new array with the same
-   symbols does not reconnect or resubscribe. */
+/* Subscribe to symbols and return their latest live quotes. */
 export function useLiveQuotes(symbols) {
   const context = useContext(QuoteContext);
   const subscribe = context?.subscribe;

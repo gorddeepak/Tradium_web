@@ -1,20 +1,4 @@
-"""Decoder for Yahoo's streamer wire format.
-
-Nothing here opens a socket. This module only turns one frame into a dict, so
-the wire format stays testable without a network or a market session. The live
-feed (``api/quote_feed.py``) is the only caller that reads real frames.
-
-The format, as observed from ``wss://streamer.finance.yahoo.com/?version=2``:
-
-- Each WebSocket message is JSON: ``{"type": "pricing", "message": "<base64>"}``.
-- ``message`` is base64 of a protobuf ``PricingData`` (yfinance ships the same
-  ``pricing.proto``; the field numbers below come from it).
-- Two of the fields we need are declared ``sint64``, which protobuf encodes as
-  **zigzag** varints. Reading ``time`` as a plain varint yields a timestamp in
-  the year 2083 — the failure is silent, so it is decoded explicitly here.
-
-The frame layout is exercised by ``api/tests/test_yahoo_stream.py``.
-"""
+"""Decode Yahoo live streamer frames."""
 
 import base64
 import json

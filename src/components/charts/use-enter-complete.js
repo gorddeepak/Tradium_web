@@ -1,11 +1,7 @@
 "use client";;
 import { useEffect, useState } from "react";
 
-/**
- * Returns true once a mount-progress MotionValue reaches 1.
- * Use to swap animated MotionValue-driven props for static values after
- * enter completes — drops per-frame subscriptions during pan/hover.
- */
+/** True after the mount-progress MotionValue reaches 1. */
 export function useEnterComplete(mountProgress) {
   const [complete, setComplete] = useState(() => mountProgress.get() >= 1);
 

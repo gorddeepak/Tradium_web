@@ -1,10 +1,4 @@
-"""Focused tests for the two live-quote instrument routes.
-
-`fetch_quote_row` is patched at the route module's seam, so no request reaches
-Yahoo. Authentication behaviour is shared with the holdings suite and not
-repeated; the unauthenticated case is checked once here because these routes
-are new.
-"""
+"""Focused tests for the two live-quote instrument routes."""
 
 from datetime import datetime, timezone
 

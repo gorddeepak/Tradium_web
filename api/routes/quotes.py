@@ -1,24 +1,4 @@
-"""WebSocket route for the shared quote hub.
-
-The watchlist stream keeps its own endpoint and frame shape; this one is the
-general channel a page opens for the symbols it is showing:
-
-    /api/quotes/stream?symbols=INFY,TCS,^NSEI
-
-``symbols`` is optional. A client may also send
-``{"type": "subscribe", "symbols": [...]}`` or ``{"type": "unsubscribe",
-"symbols": [...]}`` while connected, which is how a page can extend its set
-without reconnecting.
-
-The first two frames are a ``status`` frame (whether the upstream feed is
-live, disabled or reconnecting) and a ``quotes`` snapshot from the in-memory
-cache. REST still paints the page; the snapshot only removes the wait for the
-next tick and carries the persisted values loaded at startup.
-
-Authentication is the same ``token`` cookie as the REST routes. An invalid
-token is closed with 1008 after accepting, because a browser cannot read a
-close code from a rejected handshake and would otherwise retry forever.
-"""
+"""Authenticated WebSocket route for shared live quotes."""
 
 import json
 import logging

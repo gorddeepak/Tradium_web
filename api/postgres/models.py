@@ -1,9 +1,4 @@
-"""SQLAlchemy models for the approved PostgreSQL schema.
-
-The Alembic migrations are the schema source of truth. Every runtime
-feature — authentication, the market cache, watchlists, the trading book and
-snapshots — reads and writes these tables.
-"""
+"""SQLAlchemy models for the application schema."""
 
 from datetime import date, datetime
 from decimal import Decimal

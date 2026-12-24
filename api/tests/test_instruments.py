@@ -1,9 +1,4 @@
-"""PostgreSQL-backed tests for GET /api/instruments/search.
-
-The search route reads the persisted market universe, which moved from
-MongoDB to PostgreSQL in Phase 3B2. These run only when TEST_DATABASE_URL is
-set. Authentication behaviour is shared with the holdings suite.
-"""
+"""PostgreSQL-backed tests for GET /api/instruments/search."""
 
 import os
 

@@ -1,20 +1,4 @@
-"""Port of server/jobs/priceSync.js, now backed by PostgreSQL.
-
-Every scheduled tick refreshes the canonical quote cache, backfills missing
-instrument sectors, then matches OPEN limit/stop orders against those quotes
-and fills the crossed ones.
-
-The fill rules are:
-
-- The quote must carry a trustworthy provider ``source_time``. Missing, older
-  than ten minutes, or more than two minutes future means "skip this order";
-  the order stays OPEN.
-- A quote from before order acceptance cannot trigger or fill that order.
-- Each fill is its own transaction with the per-user advisory lock and a
-  ``FOR UPDATE`` order lock. A cancel that wins the lock first leaves the order
-  non-OPEN, so the fill cannot also settle it.
-- One bad order rolls back only that order; the rest of the batch continues.
-"""
+"""Refresh book prices and match eligible limit and stop orders."""
 
 import logging
 import threading
@@ -111,10 +95,7 @@ def run_sync(session_factory, *, now=None):
         symbols[key] = {"symbol": document.symbol, "exchange": document.exchange}
         names.setdefault(document.symbol, document.name or document.symbol)
 
-    # A page opens the quote stream for the symbols it shows. Those belong in
-    # this batch too, so an instrument nobody holds still gets a live price.
-    # The set is empty when no browser is connected, so the job costs nothing
-    # extra on an idle server.
+    # Include symbols requested by connected pages in this batch.
     for symbol in hub.subscribed_symbols():
         key = f"{symbol}-NSE"
         if key in symbols:
@@ -163,14 +144,10 @@ def run_sync(session_factory, *, now=None):
             persisted = 0
             logger.exception("PostgreSQL quote persistence failed")
         if persisted:
-            # Push only after the commit, so a subscriber never sees a price
-            # that is not in latest_quotes. Best-effort: the job continues even
-            # if no socket or no database read is available.
+            # Publish after commit; socket delivery is best-effort.
             published_symbols = [entry["symbol"] for entry in entries]
             publish_persisted_quotes(session_factory, published_symbols)
-            # A live stream already delivered every tick. Polling frames here
-            # would only re-send the same row, and could arrive after a newer
-            # tick and look like a regression to the browser.
+            # Skip polling frames while live ticks are streaming.
             if not quote_service.is_streaming():
                 publish_live_quotes(session_factory, published_symbols)
 

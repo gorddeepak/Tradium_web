@@ -1,10 +1,4 @@
-"""Nova assistant routes.
-
-Mirrors server/routes/assistantRoutes.js:
-    POST /api/assistant/chat       Vercel UI Message Stream (SSE)
-    POST /api/assistant/insight    plain-text insight for one dashboard page
-    POST /api/assistant/briefing   plain-text dashboard briefing
-"""
+"""Authenticated endpoints for Nova chat, insights, and briefing."""
 
 import logging
 

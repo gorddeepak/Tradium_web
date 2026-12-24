@@ -1,11 +1,4 @@
-"""Port of server/data/nifty50.js.
-
-The NIFTY 50 universe as a static list -- small enough to quote in one request.
-Reviewed by the NSE twice a year; check symbols against nseindia.com if one
-stops resolving.
-
-Indices keep Yahoo's own tickers (no ``.NS`` suffix) and have no sector.
-"""
+"""Static NIFTY 50 symbols and index definitions."""
 
 # (symbol, name) in the order the Express file declares them.
 NIFTY50 = [

@@ -100,9 +100,7 @@ def create_app() -> FastAPI:
             app.state.market_sync = MarketSyncScheduler()
             app.state.market_sync.start()
         else:
-            # A cold PostgreSQL cache leaves the Markets page and instrument
-            # search empty until market_sync runs. Say so instead of leaving
-            # the operator to guess why the data is missing.
+            # Explain when the market cache has not been populated yet.
             logger.warning(
                 "Market sync is disabled (MARKET_SYNC_ENABLED is not set); "
                 "this process will not seed or refresh the market cache."
@@ -115,9 +113,7 @@ def create_app() -> FastAPI:
             app.state.portfolio_snapshot = PortfolioSnapshotScheduler()
             app.state.portfolio_snapshot.start()
 
-        # One upstream Yahoo connection for the process, off by default. The
-        # service starts its own thread, seeds the cache from latest_quotes and
-        # flushes pending ticks on shutdown.
+        # Start one optional Yahoo feed and flush pending ticks on shutdown.
         from .jobs.price_sync import match_ticks
 
         quote_service.match_ticks = match_ticks if app.state.price_sync else None
@@ -141,9 +137,7 @@ def create_app() -> FastAPI:
     # Built with the app, so tests get a fresh limiter for each app instance.
     app.add_middleware(AuthRateLimitMiddleware)
 
-    # Read at app-build time so a deployment's CORS_ORIGINS applies at startup.
-    # Credentials are required because authentication is a cookie, and an
-    # explicit origin list is required when credentials are enabled.
+    # Configure credentialed CORS once at startup.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_cors_origins(),
@@ -166,9 +160,7 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        # Reached when a body is not the expected shape (e.g. an array where an
-        # object is required). Express's parser also answers 400, so keep the
-        # generic Express-shaped body rather than FastAPI's `detail` list.
+        # Preserve Express's 400 response for invalid JSON shapes.
         return JSONResponse(status_code=400, content={"message": "Invalid request"})
 
     @app.exception_handler(Exception)

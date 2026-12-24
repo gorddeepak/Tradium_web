@@ -17,39 +17,29 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
-    // Tradium deliberately co-locates helpers and components in one file
-    // (tradiumUtils.jsx, the chart shells, the ui primitives) — that's the
-    // project's beginner-simple, avoid-over-abstraction style, so the
-    // only-export-components rule fights the project's structure, not a bug.
+    // Co-located helpers and components are intentional.
     rules: {
       'react-refresh/only-export-components': 'off',
-      // leading-underscore names are the standard "deliberately unused"
-      // marker (e.g. destructuring out fields: `({ id: _id, ...rest })`)
+      // Leading-underscore names mark intentionally unused values.
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
   {
-    // server/ is plain CommonJS Node code — it needs require/module/process,
-    // not browser globals. Same for the build scripts.
+    // Server and build scripts use Node globals.
     files: ['server/**/*.{js,mjs}', 'scripts/**/*.js', 'vite.config.js'],
     languageOptions: {
       globals: globals.node,
     },
   },
   {
-    // src/components/charts/** is vendored shadcn-chart code, and
-    // src/features/assistant/ai-elements/** is vendored Vercel AI Elements.
-    // The refs-during-render pattern is how those animation internals work;
-    // rewriting them risks breaking live code to satisfy a lint rule.
+    // Vendored animation components intentionally use refs during render.
     files: ['src/components/charts/**/*.{js,jsx}', 'src/features/assistant/ai-elements/**/*.{js,jsx}'],
     rules: {
       'react-hooks/refs': 'off',
     },
   },
   {
-    // Fetch-on-mount inside useEffect is the codebase's established data-
-    // loading idiom (useFunds, useHoldings, useInstrument...). The rule fires
-    // on every one of them without pointing at an actual bug.
+    // Allow the app's established fetch-on-mount effect pattern.
     files: ['src/**/*.{js,jsx}'],
     rules: {
       'react-hooks/set-state-in-effect': 'off',

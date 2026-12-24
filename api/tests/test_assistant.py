@@ -1,11 +1,4 @@
-"""Focused tests for Nova: auth, configuration and streaming.
-
-The model is replaced with PydanticAI's FunctionModel, so no test contacts
-Gemini. The browser E2E in the migration log is the live-provider check.
-
-The tools themselves read the PostgreSQL trading book since Phase 3C2B, so
-their data tests live in `test_assistant_trading_book.py`.
-"""
+"""Focused tests for Nova: auth, configuration and streaming."""
 
 import json
 

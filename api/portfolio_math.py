@@ -1,12 +1,4 @@
-"""Port of server/utils/portfolioMath.js.
-
-The snapshot job needs ``misComponents``. The portfolio-history route used to
-keep a private copy; both now import this one, so the open-MIS value can never
-drift between the live chart and the stored snapshot.
-
-The readers pass PostgreSQL ``Decimal`` values since Phase 3C2B, so the money
-helpers below stay generic: they keep whatever numeric type they are given.
-"""
+"""Shared portfolio valuation and day-change calculations."""
 
 from decimal import Decimal
 

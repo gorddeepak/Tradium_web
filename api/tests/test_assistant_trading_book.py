@@ -1,14 +1,4 @@
-"""PostgreSQL-backed tests for Nova's trading-book tools.
-
-Phase 3C2B moved `getPortfolioSummary`, `getHoldings`, `getPositions`,
-`getFunds` and `getOrders` off MongoDB. These tests replace the previous
-mongomock assertions: they seed the PostgreSQL book and quote cache, then call
-the snapshot helpers that the tools return, plus one streamed turn that proves a
-tool call still reaches PostgreSQL through the route.
-
-They run only when TEST_DATABASE_URL names a disposable PostgreSQL database; the
-chat turn points the assistant module's session factory at that database.
-"""
+"""PostgreSQL-backed tests for Nova's trading-book tools."""
 
 import json
 import os
@@ -120,9 +110,7 @@ def test_holdings_snapshot_keeps_the_mongoose_field_names(
     market_instrument_factory,
 ):
     market_instrument_factory(symbol="RELIANCE", ltp=2500.0, day_change_pct=1.25)
-    # TCS is held but has no quote yet, exactly like a cold price cache.
-    # Distinct timestamps keep creation order deterministic; the reader sorts by
-    # created_at then id, and ids are random.
+    # Use distinct timestamps because IDs are random and rows sort by creation time.
     book_holding_factory(
         book_user,
         symbol="RELIANCE",

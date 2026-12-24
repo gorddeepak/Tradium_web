@@ -1,14 +1,4 @@
-"""Focused tests for the daily portfolio snapshot.
-
-User identity, the snapshot rows and the book are all canonical in PostgreSQL
-since Phase 3C2B, so these tests use a real disposable PostgreSQL database and
-the shared book fixtures. They are skipped when TEST_DATABASE_URL is not set,
-through the shared `postgres_session_factory` fixture.
-
-The job is called directly with synthetic users and holdings — no scheduler and
-no wall clock — plus scheduler tests that prove the 18:00 IST delay and the
-tick.
-"""
+"""Focused tests for the daily portfolio snapshot."""
 
 import time
 from datetime import datetime, timezone

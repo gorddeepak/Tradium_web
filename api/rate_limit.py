@@ -1,17 +1,4 @@
-"""Rate limiting for the auth endpoints.
-
-Port of the express-rate-limit middleware in server/routes/authRoutes.js:
-20 requests per 15 minutes per client IP on signup and login, with the
-draft-7 `RateLimit-*` response headers and the same 429 body.
-
-Like the Express default store, counters live in memory in this process, so
-the limit is per worker rather than shared across a cluster.
-
-This is middleware rather than a route dependency on purpose: Express sets
-the headers on every response the limiter guards, including the 400s the
-controller returns, and a dependency's Response is dropped when a handler
-raises.
-"""
+"""Per-process rate limiting for authentication routes."""
 
 import math
 import threading

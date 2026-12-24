@@ -1,14 +1,4 @@
-"""PostgreSQL-backed tests for /api/watchlist.
-
-Phase 3B3 moved the watchlist collection to PostgreSQL, so these replace the
-previous mongomock assertions. They run only when TEST_DATABASE_URL points at
-a disposable PostgreSQL database whose name ends in "_test"; there is no
-SQLite fallback. The read joins `instruments` / `latest_quotes`, so the tests
-seed those rows explicitly.
-
-The app needs no MongoDB, so the client fixture overrides only the PostgreSQL
-session dependency.
-"""
+"""PostgreSQL-backed tests for /api/watchlist."""
 
 import os
 import secrets

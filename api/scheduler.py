@@ -1,28 +1,4 @@
-"""The background schedules, and the switches that say who owns them.
-
-Express schedules three jobs unconditionally when it connects:
-
-    cron.schedule("* * * * *", syncPrices, { timezone: "Asia/Kolkata" });
-    syncPrices();
-    cron.schedule("*/5 * * * *", marketSync, { timezone: "Asia/Kolkata" });
-    marketSync(); // populates the NIFTY 50 cache on a cold start
-    cron.schedule("0 18 * * *", recordDailySnapshot, { timezone: "Asia/Kolkata" });
-
-Two services running the same job against one database would double the Yahoo
-traffic, race on the same documents, and — for ``priceSync`` — both try to fill
-the same orders, so ownership is explicit:
-
-- ``MARKET_SYNC_ENABLED`` gates the shared market-cache refresh.
-- ``TRADING_JOBS_ENABLED`` gates the per-minute price sync (which fills orders
-  and moves funds) and the daily 18:00 IST portfolio snapshot.
-
-Both default to **off**. Exactly one process may set each, and that process
-owns the job - never two.
-
-The ticks are plain threads rather than a scheduler dependency: two intervals
-and one fixed daily time need no cron expression parser, and the suite never
-starts them.
-"""
+"""Background schedules for market and trading jobs."""
 
 import logging
 import os

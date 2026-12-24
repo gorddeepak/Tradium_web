@@ -1,12 +1,6 @@
 import { TablePagination } from "@/features/dashboard/components/TablePagination";
 
-/*
-  The shared skeleton of the Holdings / Positions / Orders tables:
-  the bordered box, the <table>, the empty state, and the pagination footer.
-  `header` is the thead content — SortableHead on sortable pages, a plain <tr> on Orders.
-  `children` is the page's own <tr> rows.
-  `containerRef` lets Holdings' click-a-tile scroll-to-row reach the outer box.
-*/
+/* Shared table shell for holdings, positions, and orders. */
 export function TableShell({ header, rows, colSpan, empty, page, totalPages, onPageChange, containerRef, children }) {
   return (
     <div
@@ -29,9 +23,7 @@ export function TableShell({ header, rows, colSpan, empty, page, totalPages, onP
           )}
         </tbody>
       </table>
-      {/* No pagination props (DashboardHome's top holdings) means no footer.
-          TablePagination itself can't guard this: totalPages <= 1 is false
-          when totalPages is undefined, so the pager would render broken. */}
+      {/* Dashboard summaries omit pagination props and the footer. */}
       {page !== undefined && (
         <TablePagination page={page} totalPages={totalPages} onPageChange={onPageChange} />
       )}

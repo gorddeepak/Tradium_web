@@ -1,13 +1,4 @@
-"""Cookie-based JWT authentication.
-
-Port of server/middlewares/auth.js and the credential handling in
-server/controllers/authController.js. The token is read from the `token`
-cookie, verified with JWT_SECRET, and the `id` claim becomes the
-authenticated user id. The caller never supplies a user id.
-
-The token factory and the bcrypt helpers live here too, so signing and
-verifying always share one secret and one password algorithm.
-"""
+"""Cookie-based JWT authentication and password helpers."""
 
 from datetime import datetime, timedelta, timezone
 

@@ -107,9 +107,7 @@ export function NovaSection() {
           {/* A real screenshot of the panel — the live assistant writes each
              reply from your own rows. */}
           <div className={chatShown ? "animate-rise [animation-delay:160ms]" : "opacity-0"}>
-            {/* max-w-sm ≈ the screenshot's native width — stops the browser
-                upscaling it to fill the ~600px column.
-                rounded-xl matches the panel’s inner radius. */}
+            {/* Match the chat screenshot's width and corner radius. */}
             <div className="mx-auto w-full max-w-sm rounded-xl overflow-hidden">
               <img
                 src={novaPanelImg}
@@ -132,10 +130,7 @@ export function NovaSection() {
           {/* A real screenshot of the insight card — the live card writes its
              own line from your rows. */}
           <div className={`order-2 lg:order-none ${insightShown ? "animate-rise" : "opacity-0"}`}>
-            {/* Full column width plus a slight bleed into the grid gap —
-                the screenshot is a wide, short banner (750×158), so a little
-                extra width makes it read clearly.
-                border-2 gives the edge-free screenshot a visible edge. */}
+            {/* Give the wide insight screenshot a visible border. */}
             <div className="-mx-4 w-[calc(100%+2rem)] overflow-hidden rounded-xl border-2 border-ink-border lg:-mx-10 lg:w-[calc(100%+5rem)]">
               <img
                 src={novaInsightsImg}

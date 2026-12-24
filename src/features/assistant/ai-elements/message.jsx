@@ -253,10 +253,7 @@ export const MessageBranchPage = ({
   );
 };
 
-/* No Streamdown plugins: the vendored cjk/math/mermaid/code plugins pulled in
-   KaTeX, Mermaid, and a full Shiki language-pack bundle (~770KB) to render
-   things Nova never produces. Plain markdown — including code blocks —
-   renders without any of them. */
+/* Plain Markdown is enough for Nova's responses and avoids unused plugins. */
 const streamdownPlugins = {};
 
 export const MessageResponse = memo(({

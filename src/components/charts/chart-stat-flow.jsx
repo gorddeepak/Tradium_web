@@ -8,11 +8,7 @@ export const defaultChartStatFlowFormat = {
   maximumFractionDigits: 0,
 };
 
-/* Pinned rather than left to the browser. Every number in this app is rupees and
-   is formatted en-IN elsewhere (see fmtMoney), and en-IN groups digits by lakh —
-   1,23,456, not 123,456. Passing undefined here would make the grouping depend
-   on the viewer's machine, so the same figure would render two different ways in
-   the same card. */
+/* Keep rupee grouping consistent with the app's en-IN formatters. */
 const LOCALE = "en-IN";
 
 function formatStatValue(value, formatOptions, prefix, suffix) {
@@ -43,10 +39,7 @@ function useNumberFlowElementReady() {
   return ready;
 }
 
-/**
- * Shared value + label stack using NumberFlow (same layout as pie / ring centers).
- * Parent should provide flex alignment and sizing when needed.
- */
+/** Shared animated value and label stack. */
 export function ChartStatFlow({
   value,
   label,

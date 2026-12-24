@@ -1,9 +1,4 @@
-/* Slimmed from the vendored Vercel AI Elements prompt-input (1,176 lines).
-   Tradium's AssistantPanel uses only PromptInput, PromptInputTextarea and
-   PromptInputSubmit — the provider/attachments/screenshot/menu machinery was
-   never wired up, so it's gone. Behavior kept: Enter submits (Shift+Enter
-   newline, IME-composition safe), the submit button's disabled state is
-   respected, and onSubmit receives ({ text }, event). */
+/* Minimal prompt input used by Nova. */
 import {
   InputGroup,
   InputGroupButton,

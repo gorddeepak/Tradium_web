@@ -1,20 +1,4 @@
-"""PostgreSQL persistence and reads for instruments and latest quotes.
-
-Market sync owns the 53-symbol universe; price sync may add
-book-only instruments (``in_market_universe = false``) for symbols held or
-ordered but outside that universe.
-
-Two quote timestamps are kept separate:
-
-- ``updated_at`` is when this service persisted the quote. It is what the API
-  has always exposed as ``updatedAt`` and what market overview's ``asOf`` uses.
-- ``source_time`` is the provider's ``regularMarketTime``, or ``NULL`` when the
-  provider did not send one. A missing source time never falls back to the
-  database write time.
-
-An incoming quote whose ``source_time`` is older than the stored one is dropped,
-so a late provider response cannot overwrite a newer price.
-"""
+"""Persistence and reads for instruments and latest quotes."""
 
 import logging
 import math
@@ -210,9 +194,7 @@ def _upsert_quotes(session, quote_rows, full_row):
             {
                 "prev_close": statement.excluded.prev_close,
                 "volume": statement.excluded.volume,
-                # The cookie-free fallback carries no market cap, and a missing
-                # value is stored as zero. Never let that zero replace a cap a
-                # richer response already wrote.
+                # Spark omits market cap; do not replace a known value with zero.
                 "market_cap": case(
                     (
                         statement.excluded.market_cap > 0,

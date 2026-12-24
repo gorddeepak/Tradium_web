@@ -1,15 +1,4 @@
-"""Port of the cache-backed read route in server/routes/marketRoutes.js.
-
-The Express route is:
-    router.get("/overview", protect, async (req, res) => {
-      const rows = await MarketQuoteModel.find({}).lean();
-      ...
-    });
-
-It reads only the persisted market cache — no Yahoo call. Phase 3B2 moved that
-cache from MongoDB's ``marketquotes`` collection to PostgreSQL's ``instruments``
-and ``latest_quotes`` tables.
-"""
+"""Market overview API route."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session

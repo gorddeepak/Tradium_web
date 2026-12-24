@@ -12,9 +12,7 @@ const links = [
   { label: "FAQ", href: "#faq" },
 ];
 
-/* Fixed (not sticky) so the hero's ground runs underneath. A background fades
-   in after 16px of scroll; only the colours transition, border-b stays put.
-   Hero's pt-32/pt-40 reserves this bar's height. */
+/* Fixed navigation fades in its background after the hero scrolls. */
 export function MarketingNav() {
   const [scrolled, setScrolled] = useState(false);
 

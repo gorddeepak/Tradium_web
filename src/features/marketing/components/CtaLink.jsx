@@ -2,10 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/utils/utils";
 
-/* The landing page's button-looking link. `to` renders a router Link,
-   `href` a plain anchor (in-page sections like #whats-built).
-   Sizes: sm = nav, md = hero, lg = closing CTA. `arrow` adds the
-   chevron that slides right on hover. */
+/* Shared CTA link with router, anchor, size, and arrow variants. */
 const sizes = {
   sm: "px-4 py-2 text-[13px]",
   md: "px-7 py-3.5 text-sm",

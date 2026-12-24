@@ -1,9 +1,4 @@
-"""PostgreSQL-backed tests for scheduled order fills and MIS settlement.
-
-The provider seam is patched, and ``run_sync`` takes a fixed clock, so the
-quote-freshness boundary is deterministic. Each order fills in its own
-transaction; these tests assert the resulting book, not just the status.
-"""
+"""PostgreSQL-backed tests for scheduled order fills and MIS settlement."""
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal

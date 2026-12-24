@@ -1,14 +1,4 @@
-"""Shared primitives for the PostgreSQL trading book.
-
-Phase 3C2 moves funds, holdings, positions, orders and transactions off
-MongoDB. Every financial write runs in one database transaction, serialized
-per user by a transaction-scoped advisory lock, so a debit, a fill and an
-order-status change can never diverge.
-
-Money and prices are ``Decimal`` end to end. The quantizers below are the one
-place that rounds: cash at 2 dp, prices at 4 dp, weighted averages at 6 dp,
-always ``ROUND_HALF_UP`` and never on an intermediate per-share value.
-"""
+"""Transactional PostgreSQL operations for the trading book."""
 
 from datetime import timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP, getcontext
@@ -35,9 +25,7 @@ CASH = Decimal("0.01")
 PRICE = Decimal("0.0001")
 AVERAGE = Decimal("0.000001")
 
-# A fill needs the provider's own market time, not the receipt time. A missing,
-# older-than-10-minutes or more-than-2-minutes-future source time means the
-# order stays OPEN.
+# Require a fresh provider timestamp before an order can fill.
 MAX_QUOTE_AGE = timedelta(minutes=10)
 MAX_FUTURE_SKEW = timedelta(minutes=2)
 

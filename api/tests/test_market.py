@@ -1,10 +1,4 @@
-"""PostgreSQL-backed tests for GET /api/market/overview.
-
-Phase 3B2 moved the persisted market cache from MongoDB's ``marketquotes`` to
-PostgreSQL. These run only when TEST_DATABASE_URL points at a disposable
-PostgreSQL database; there is no SQLite fallback. Authentication behaviour is
-shared with the holdings suite and not repeated.
-"""
+"""PostgreSQL-backed tests for GET /api/market/overview."""
 
 import os
 from datetime import datetime, timezone
