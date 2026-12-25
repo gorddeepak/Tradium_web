@@ -168,6 +168,7 @@ class Order(IdTimestampsMixin, Base):
         Numeric(20, 4), nullable=False, server_default=text("0")
     )
     triggered_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ_MS)
+    active_after: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ_MS)
     sl_trigger: Mapped[Decimal] = mapped_column(
         Numeric(20, 4), nullable=False, server_default=text("0")
     )

@@ -1,6 +1,9 @@
 """PostgreSQL migration tests."""
 
 import os
+import subprocess
+import sys
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -194,7 +197,7 @@ def test_upgrade_is_repeatable(migrated_database, alembic_config):
         )
         versions = connection.scalar(text("SELECT version_num FROM alembic_version"))
     assert version_count == 1
-    assert versions == "0003"
+    assert versions == "0004"
 
 
 def test_primary_keys_foreign_keys_and_uniques(migrated_database):
@@ -477,3 +480,86 @@ def test_nullable_source_time_and_quote_cascade(migrated_database):
             select(func.count()).select_from(LatestQuote.__table__)
         ) == 0
         transaction.rollback()
+
+
+
+def test_activation_migration_preserves_existing_orders(migrated_database, alembic_config):
+    with migrated_database.begin() as connection:
+        connection.execute(User.__table__.insert().values(
+            id=USER_ID, username="migration_user", email="migration@example.com",
+            password_hash="hash", created_at=NOW, updated_at=NOW,
+        ))
+        connection.execute(Order.__table__.insert().values(
+            id=OTHER_USER_ID, user_id=USER_ID, symbol="INFY", name="Infosys",
+            side="SELL", type="LIMIT", product="CNC", qty=1, price=110,
+            is_exit=True, created_at=NOW, updated_at=NOW,
+        ))
+    try:
+        command.downgrade(alembic_config, "0003")
+        command.upgrade(alembic_config, "head")
+        with migrated_database.connect() as connection:
+            row = connection.execute(
+                text("SELECT created_at, active_after FROM orders WHERE id = :id"),
+                {"id": OTHER_USER_ID},
+            ).one()
+        assert row.created_at == NOW
+        assert row.active_after is None
+    finally:
+        command.upgrade(alembic_config, "head")
+        with migrated_database.begin() as connection:
+            connection.execute(delete(Order).where(Order.id == OTHER_USER_ID))
+            connection.execute(delete(User).where(User.id == USER_ID))
+
+
+
+def test_concurrent_migrations_wait_and_complete(migrated_database, alembic_config, database_url):
+    command.downgrade(alembic_config, "0003")
+    children = []
+    lock_id = 1414677581
+    try:
+        with migrated_database.connect() as connection:
+            connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": lock_id})
+            connection.commit()
+            try:
+                env = os.environ.copy()
+                env["DIRECT_DATABASE_URL"] = database_url
+                env["PGAPPNAME"] = "tradium-migration-concurrency-test"
+                for _ in range(2):
+                    children.append(subprocess.Popen(
+                        [sys.executable, "-m", "alembic", "upgrade", "head"],
+                        cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    ))
+                deadline = time.monotonic() + 30
+                waiting = 0
+                while time.monotonic() < deadline:
+                    waiting = connection.scalar(text(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE application_name = 'tradium-migration-concurrency-test' "
+                        "AND wait_event = 'advisory'"
+                    ))
+                    connection.commit()
+                    if waiting == 2:
+                        break
+                    if any(child.poll() is not None for child in children):
+                        break
+                    time.sleep(0.1)
+                assert waiting == 2, "both migration processes should wait for the lock"
+            finally:
+                connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": lock_id})
+                connection.commit()
+        for child in children:
+            out, err = child.communicate(timeout=30)
+            assert child.returncode == 0, (out + err).decode(errors="replace")
+        with migrated_database.connect() as connection:
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0004"
+            assert connection.scalar(text(
+                "SELECT count(*) FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name = 'orders' "
+                "AND column_name = 'active_after'"
+            )) == 1
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.communicate()
+        command.upgrade(alembic_config, "head")

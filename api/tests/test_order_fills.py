@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from api import order_engine
 from api.jobs import price_sync
 from api.order_engine import fill_order
-from api.postgres.models import Fund, Holding, Order, Position, Transaction
+from api.postgres.models import Fund, Holding, LatestQuote, Order, Position, Transaction
 
 NOW = datetime(2026, 10, 25, 10, 0, 0, tzinfo=timezone.utc)
 
@@ -575,10 +575,10 @@ def test_one_bad_order_does_not_stop_the_others(
         book_user, symbol="TCS", side="BUY", type="LIMIT", qty=1, price=200
     )
 
-    def flaky(session, order, fill_price, now):
+    def flaky(session, order, fill_price, now, **kwargs):
         if order.symbol == "INFY":
             raise RuntimeError("boom")
-        return fill_order(session, order, fill_price, now)
+        return fill_order(session, order, fill_price, now, **kwargs)
 
     monkeypatch.setattr(price_sync, "fill_order", flaky)
     _run(
@@ -828,4 +828,162 @@ def test_first_crossing_wins_when_both_exits_cross_in_one_batch(
     with book_session_factory() as session:
         assert session.get(Order, target.id).status == "EXECUTED"
         assert session.get(Order, stop.id).status == "CANCELLED"
+    assert _fund(book_session_factory, book_user).available == 110
+
+
+@pytest.mark.parametrize("cross,winning_type,proceeds", [(112, "LIMIT", 110), (89, "SL-M", 89)])
+def test_bracket_entry_and_exit_cross_in_same_batch(
+    book_session_factory, book_user, book_order_factory, book_funds_factory,
+    monkeypatch, cross, winning_type, proceeds,
+):
+    from api.quote_service import QuoteService
+
+    start = datetime(2026, 10, 26, 6, tzinfo=timezone.utc)
+    now = start + timedelta(seconds=4)
+    monkeypatch.setattr(price_sync, "utcnow", lambda: now)
+    book_funds_factory(book_user, available=0)
+    entry = book_order_factory(
+        book_user, side="BUY", type="LIMIT", qty=1, price=100,
+        sl_trigger=90, tp_price=110, group_id="batch",
+        created_at=start - timedelta(seconds=1),
+    )
+    service = QuoteService(session_factory=book_session_factory, clock=lambda: now)
+    service.match_ticks = price_sync.match_ticks
+    for seconds, price in [(0, 99), (1, cross), (2, 103)]:
+        stamp = (start + timedelta(seconds=seconds)).timestamp() * 1000
+        assert service.handle_stream_quote(dict(id="INFY.NS", time=stamp, price=price))
+    service.flush()
+    with book_session_factory() as session:
+        rows = session.scalars(select(Order).where(Order.group_id == "batch")).all()
+        assert session.get(Order, entry.id).status == "EXECUTED"
+        exits = [row for row in rows if row.is_exit]
+        assert len(exits) == 2
+        assert next(row for row in exits if row.type == winning_type).status == "EXECUTED"
+        assert next(row for row in exits if row.type != winning_type).status == "CANCELLED"
+    assert _holding(book_session_factory, book_user) is None
+    assert _fund(book_session_factory, book_user).available == proceeds
+
+
+
+def test_failed_entry_does_not_add_exits_to_batch(
+    book_session_factory, book_user, book_order_factory, book_funds_factory, monkeypatch,
+):
+    from api.quote_cache import CachedQuote
+
+    start = datetime(2026, 10, 26, 6, tzinfo=timezone.utc)
+    now = start + timedelta(seconds=3)
+    monkeypatch.setattr(price_sync, "utcnow", lambda: now)
+    book_funds_factory(book_user, available=0)
+    entry = book_order_factory(
+        book_user, side="BUY", type="LIMIT", qty=1, price=100,
+        sl_trigger=90, tp_price=110, group_id="rollback",
+        created_at=start - timedelta(seconds=1),
+    )
+    original = price_sync.fill_order
+
+    def fail_after_fill(*args, **kwargs):
+        original(*args, **kwargs)
+        raise RuntimeError("settlement failed")
+
+    monkeypatch.setattr(price_sync, "fill_order", fail_after_fill)
+    ticks = [
+        CachedQuote("INFY", price, 0, 0, start + timedelta(seconds=i), now, True)
+        for i, price in enumerate((99, 112))
+    ]
+    price_sync.match_ticks(book_session_factory, ticks)
+    with book_session_factory() as session:
+        assert session.get(Order, entry.id).status == "OPEN"
+        assert len(session.scalars(select(Order).where(Order.group_id == "rollback")).all()) == 1
+    assert _holding(book_session_factory, book_user) is None
+    assert _fund(book_session_factory, book_user).available == 0
+
+
+
+@pytest.mark.parametrize("cross,winning_type,proceeds", [(112, "LIMIT", 110), (89, "SL-M", 89)])
+def test_delayed_exit_crosses_in_later_batch(
+    book_session_factory, book_user, book_order_factory, book_funds_factory,
+    monkeypatch, cross, winning_type, proceeds,
+):
+    from api.quote_service import QuoteService
+
+    start = datetime(2026, 10, 26, 6, tzinfo=timezone.utc)
+    now = start + timedelta(seconds=4)
+    monkeypatch.setattr(price_sync, "utcnow", lambda: now)
+    book_funds_factory(book_user, available=0)
+    book_order_factory(
+        book_user, side="BUY", type="LIMIT", qty=1, price=100,
+        sl_trigger=90, tp_price=110, group_id="delayed",
+        created_at=start - timedelta(seconds=1),
+    )
+    service = QuoteService(session_factory=book_session_factory, clock=lambda: now)
+    service.match_ticks = price_sync.match_ticks
+
+    def tick(seconds, price):
+        stamp = (start + timedelta(seconds=seconds)).timestamp() * 1000
+        assert service.handle_stream_quote(dict(id="INFY.NS", time=stamp, price=price))
+
+    tick(0, 99)
+    service.flush()
+    with book_session_factory() as session:
+        exits = session.scalars(select(Order).where(Order.group_id == "delayed", Order.is_exit)).all()
+        assert len(exits) == 2
+        assert all(order.active_after == start and order.created_at == now for order in exits)
+    tick(1, cross)
+    tick(2, 103)
+    service.flush()
+    with book_session_factory() as session:
+        exits = session.scalars(select(Order).where(Order.group_id == "delayed", Order.is_exit)).all()
+        assert next(order for order in exits if order.type == winning_type).status == "EXECUTED"
+        assert next(order for order in exits if order.type != winning_type).status == "CANCELLED"
+    assert _holding(book_session_factory, book_user) is None
+    assert _fund(book_session_factory, book_user).available == proceeds
+
+
+def test_activation_time_requires_strictly_later_quote():
+    from api.quote_cache import CachedQuote
+
+    start = datetime(2026, 10, 26, 6, tzinfo=timezone.utc)
+    order = Order(side="SELL", type="LIMIT", price=Decimal(110),
+                  created_at=start + timedelta(seconds=4), active_after=start)
+    def quote(stamp):
+        return CachedQuote("INFY", 112, 0, 0, stamp, start + timedelta(seconds=4), True)
+
+    assert price_sync._match_price(order, quote(start - timedelta(seconds=1)), start) is None
+    assert price_sync._match_price(order, quote(start), start) is None
+    assert price_sync._match_price(order, quote(start + timedelta(seconds=1)), start) == 110
+    order.active_after = None
+    assert price_sync._match_price(order, quote(start + timedelta(seconds=1)), start) is None
+    assert price_sync._match_price(order, quote(start + timedelta(seconds=4)), start) == 110
+
+
+def test_scheduled_entry_exit_uses_quote_activation_time(
+    book_session_factory, book_user, book_order_factory, book_funds_factory,
+    market_instrument_factory,
+):
+    start = datetime(2026, 10, 26, 6, tzinfo=timezone.utc)
+    now = start + timedelta(seconds=4)
+    book_funds_factory(book_user, available=0)
+    entry = book_order_factory(
+        book_user, side="BUY", type="LIMIT", qty=1, price=100,
+        sl_trigger=90, tp_price=110, group_id="scheduled",
+        created_at=start - timedelta(seconds=1),
+    )
+    instrument_id = market_instrument_factory(ltp=99, source_time=start, updated_at=now)
+    price_sync._match_orders(book_session_factory, [entry], lambda: now)
+    with book_session_factory() as session:
+        exits = session.scalars(select(Order).where(Order.group_id == "scheduled", Order.is_exit)).all()
+        assert len(exits) == 2
+        assert all(order.active_after == start and order.created_at == now for order in exits)
+
+    with book_session_factory() as session:
+        quote = session.get(LatestQuote, instrument_id)
+        quote.ltp = Decimal(112)
+        quote.source_time = start + timedelta(seconds=1)
+        session.commit()
+    price_sync._match_orders(book_session_factory, exits, lambda: now)
+    with book_session_factory() as session:
+        exits = session.scalars(select(Order).where(Order.group_id == "scheduled", Order.is_exit)).all()
+        assert next(order for order in exits if order.type == "LIMIT").status == "EXECUTED"
+        assert next(order for order in exits if order.type == "SL-M").status == "CANCELLED"
+    assert _holding(book_session_factory, book_user) is None
     assert _fund(book_session_factory, book_user).available == 110

@@ -189,11 +189,14 @@ def match_ticks(session_factory, ticks):
             if price is not None or order.triggered_at != triggered:
                 crossed.append(order)
         if crossed:
-            _match_orders(session_factory, crossed, utcnow, tick)
+            spawned = _match_orders(session_factory, crossed, utcnow, tick)
+            for order in spawned:
+                by_symbol.setdefault(order.symbol, []).append(order)
 
 
 def _match_orders(session_factory, open_orders, clock, tick=None):
     filled_count = 0
+    spawned = []
     for open_order in open_orders:
         try:
             with session_factory() as session:
@@ -222,14 +225,20 @@ def _match_orders(session_factory, open_orders, clock, tick=None):
                     fill_price = _match_price(order, quote, moment)
                     if fill_price is None:
                         continue
-                    outcome = fill_order(session, order, fill_price, moment)
+                    exits = []
+                    outcome = fill_order(
+                        session, order, fill_price, moment, spawned_exits=exits,
+                        activation_time=quote.source_time,
+                    )
                 if outcome == "settled":
                     filled_count += 1
+                    spawned.extend(exits)
         except Exception:  # noqa: BLE001 - one bad order shouldn't stop the rest
             logger.exception("Fill failed for order %s", open_order.id)
 
     if filled_count > 0:
         logger.info("Limit fills: %s order(s) executed", filled_count)
+    return spawned
 
 
 def _match_price(order, quote, moment):
@@ -241,7 +250,10 @@ def _match_price(order, quote, moment):
             order.symbol,
         )
         return None
-    if quote.source_time < order.created_at:
+    if order.active_after is not None:
+        if quote.source_time <= order.active_after:
+            return None
+    elif quote.source_time < order.created_at:
         return None
 
     price = quantize(decimal_from(quote.ltp), PRICE)

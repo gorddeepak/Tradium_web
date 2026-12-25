@@ -61,7 +61,7 @@ def _settlement(session, book_row, method, amount, now):
     )
 
 
-def apply_fill(session, order, fill_price, now):
+def apply_fill(session, order, fill_price, now, *, spawned_exits=None, activation_time=None):
     """Move the book for a locked OPEN order, or raise ``FillRejected``."""
     fill_price = quantize(decimal_from(fill_price), PRICE)
 
@@ -97,7 +97,9 @@ def apply_fill(session, order, fill_price, now):
     # Bracket exits spawn only once the entry has actually filled.
     delivery_sale = order.product == "CNC" and order.side == "SELL"
     if not delivery_sale and not order.is_exit and (order.sl_trigger > 0 or order.tp_price > 0):
-        spawn_bracket_exits(session, order, now)
+        exits = spawn_bracket_exits(session, order, now, activation_time=activation_time)
+        if spawned_exits is not None:
+            spawned_exits.extend(exits)
 
     if order.product == "MIS":
         _merge_position(session, order, fill_price, now)
@@ -222,6 +224,7 @@ def create_exit_pair(
     tp_price,
     group_id,
     now,
+    activation_time=None,
 ):
     """Create exits for a delivery holding or an intraday position."""
     if product == "CNC" and side != "SELL":
@@ -253,6 +256,7 @@ def create_exit_pair(
             tp_price=Decimal("0.0000"),
             group_id=group_id,
             is_exit=True,
+            active_after=activation_time,
             status="OPEN",
             created_at=now,
             updated_at=now,
@@ -263,7 +267,7 @@ def create_exit_pair(
     return created
 
 
-def spawn_bracket_exits(session, entry, now):
+def spawn_bracket_exits(session, entry, now, *, activation_time=None):
     """A bracket entry just filled — spawn its exits with the opposite side."""
     return create_exit_pair(
         session,
@@ -278,6 +282,7 @@ def spawn_bracket_exits(session, entry, now):
         tp_price=entry.tp_price,
         group_id=entry.group_id,
         now=now,
+        activation_time=activation_time,
     )
 
 
@@ -362,7 +367,7 @@ def cancel_sibling_exits(session, order, now):
     return rows
 
 
-def fill_order(session, order, fill_price, now):
+def fill_order(session, order, fill_price, now, *, spawned_exits=None, activation_time=None):
     """Settle a locked OPEN order, finalise its status and cancel siblings."""
     fill_price = quantize(decimal_from(fill_price), PRICE)
 
@@ -370,7 +375,10 @@ def fill_order(session, order, fill_price, now):
         outcome = settle_mis_exit(session, order, fill_price, now)
     else:
         try:
-            apply_fill(session, order, fill_price, now)
+            apply_fill(
+                session, order, fill_price, now,
+                spawned_exits=spawned_exits, activation_time=activation_time,
+            )
             outcome = "settled"
         except FillRejected:
             outcome = "rejected"
