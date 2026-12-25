@@ -251,6 +251,7 @@ export default function WatchlistPage() {
                 tracked: watchlist.length,
                 advancing,
                 declining,
+                unavailableChangeCount: watchlist.filter((w) => w.dayChangePct == null).length,
                 topMovers: topMovers(watchlist),
               }}
             />
