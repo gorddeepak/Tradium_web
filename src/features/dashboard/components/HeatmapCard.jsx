@@ -31,7 +31,8 @@ export function HeatmapCard({
   onSelectSymbol,
 }) {
   const [hoveredSymbol, setHoveredSymbol] = useState(null);
-  const hovered = hoveredSymbol ? rows.find((r) => r.symbol === hoveredSymbol) : null;
+  const [selectedSymbol, setSelectedSymbol] = useState("");
+  const hovered = rows.find(row => row.symbol === (hoveredSymbol || selectedSymbol));
 
   if (data.length === 0) {
     return (
@@ -43,10 +44,10 @@ export function HeatmapCard({
 
   return (
     <div className="flex h-full flex-col rounded-xl border border-border bg-surface shadow-xs">
-      <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-4 py-3">
         <div>
-          <h2 className="font-display text-sm font-bold tracking-tight">{title}</h2>
-          <p className="text-[11px] text-muted-foreground">{description}</p>
+          <h2 className="font-display text-base font-semibold tracking-tight">{title}</h2>
+          <p className="text-xs text-muted-foreground">{description}</p>
         </div>
         {action}
       </div>
@@ -77,6 +78,16 @@ export function HeatmapCard({
         />
       </div>
 
+      <div className="flex items-center gap-3 px-4 pb-3 sm:sr-only sm:focus-within:not-sr-only [@media(hover:none)]:not-sr-only">
+        <select aria-label="Inspect a stock" value={selectedSymbol}
+          onChange={event => setSelectedSymbol(event.target.value)}
+          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm">
+          <option value="">Inspect a stock</option>
+          {rows.map(row => <option key={row.symbol}>{row.symbol}</option>)}
+        </select>
+        <button className="h-11 text-sm font-medium text-accent disabled:opacity-50"
+          disabled={!selectedSymbol} onClick={() => onSelectSymbol(selectedSymbol)}>Open →</button>
+      </div>
       {/* Reserved height, so the card does not jump as the strip fills in. */}
       <div className="min-h-[38px] border-t border-border px-4 py-2">{renderStrip(hovered)}</div>
     </div>

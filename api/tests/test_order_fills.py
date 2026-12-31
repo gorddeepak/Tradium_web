@@ -310,7 +310,7 @@ def test_slm_mis_exit_does_not_touch_the_blocked_cash_adjustment(
     book_position_factory(
         book_user, symbol="INFY", side="SHORT", qty=5, entry=Decimal("1500")
     )
-    order = book_order_factory(
+    book_order_factory(
         book_user,
         side="BUY",
         type="SL-M",

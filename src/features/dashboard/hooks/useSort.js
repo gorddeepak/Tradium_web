@@ -16,11 +16,11 @@ export function useSort(initialKey, initialDir = "desc") {
   return { sort, dir, toggle };
 }
 
-/* The comparator both table pages use: strings compare alphabetically,
-   numbers numerically, and dir flips the result. */
+// Unpriced rows always follow priced rows, in either direction.
 export function compareRows(a, b, key, dir) {
   const av = a[key];
   const bv = b[key];
+  if (av == null || bv == null) return Number(av == null) - Number(bv == null);
   const cmp = typeof av === "string" ? av.localeCompare(bv) : av - bv;
   return dir === "asc" ? cmp : -cmp;
 }

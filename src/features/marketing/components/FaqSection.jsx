@@ -19,7 +19,7 @@ const faqs = [
   },
   {
     q: "How does the money work?",
-    a: "It's paper cash. Deposit or withdraw any amount and your available margin moves instantly — no payment step, nothing real. UPI and net banking appear in the app but are marked coming soon, so there is no bank connection anywhere.",
+    a: "You trade with paper cash. Add or withdraw virtual funds on the Funds page and review the balance before confirming. No bank account is connected.",
   },
   {
     q: "What can Nova AI do?",

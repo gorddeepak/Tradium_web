@@ -1,3 +1,4 @@
+import { parsePrice } from "@/utils/tradeInput";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -36,8 +37,8 @@ export function ExitRulesDialog({ open, onOpenChange, row, onDone }) {
   const entry = row.entry;
   const ltp = row.ltp;
 
-  const sl = Number(slTrigger) || 0;
-  const tp = Number(tpPrice) || 0;
+  const sl = parsePrice(slTrigger);
+  const tp = parsePrice(tpPrice);
 
   async function save() {
     if (sl <= 0 && tp <= 0) return toast.error("Set at least a stop-loss trigger or a target price");
@@ -55,7 +56,7 @@ export function ExitRulesDialog({ open, onOpenChange, row, onDone }) {
         tpPrice: tp,
       });
       toast.success(`Exit rules set for ${row.symbol}`);
-      onOpenChange(false);
+      handleClose(false);
       onDone?.();
     } catch (err) {
       toast.error(err.message || "Failed to set exit rules");
@@ -77,16 +78,16 @@ export function ExitRulesDialog({ open, onOpenChange, row, onDone }) {
         <div className="space-y-4 text-[13px]">
           <div className="grid grid-cols-2 gap-6 rounded-lg bg-surface-sunken p-3">
             <div>
-              <p className="font-sans text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Entry</p>
+              <p className="font-sans text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entry</p>
               <p className="num mt-1 font-medium">{fmtMoney(entry)}</p>
             </div>
             <div>
-              <p className="font-sans text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Live price</p>
+              <p className="font-sans text-xs font-semibold uppercase tracking-wider text-muted-foreground">Live price</p>
               <p className="num mt-1 font-medium">{fmtMoney(ltp)}</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="exit-sl" className={cn(FIELD_LABEL, "font-sans")}>
                 Stop-loss trigger
@@ -96,7 +97,7 @@ export function ExitRulesDialog({ open, onOpenChange, row, onDone }) {
                 inputMode="decimal"
                 placeholder="—"
                 value={slTrigger}
-                onChange={(e) => setSlTrigger(e.target.value.replace(/[^0-9.]/g, ""))}
+                onChange={(e) => setSlTrigger(e.target.value)}
                 className="num"
               />
             </div>
@@ -109,7 +110,7 @@ export function ExitRulesDialog({ open, onOpenChange, row, onDone }) {
                 inputMode="decimal"
                 placeholder="—"
                 value={tpPrice}
-                onChange={(e) => setTpPrice(e.target.value.replace(/[^0-9.]/g, ""))}
+                onChange={(e) => setTpPrice(e.target.value)}
                 className="num"
               />
             </div>
@@ -119,7 +120,7 @@ export function ExitRulesDialog({ open, onOpenChange, row, onDone }) {
               exist for, measured from the entry price shown above. */}
           <ExitPreview sl={sl} tp={tp} isLong={isLong} refPrice={entry} ltp={ltp} qty={row.qty} />
 
-          <p className="font-sans text-[11px] text-muted-foreground">
+          <p className="font-sans text-xs text-muted-foreground">
             Applies to all {row.qty} {row.symbol}. Saving replaces any existing stop-loss/target — when one fires, the other is cancelled.
           </p>
         </div>

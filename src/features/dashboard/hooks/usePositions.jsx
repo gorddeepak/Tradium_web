@@ -1,18 +1,7 @@
 import { getPositions } from "@/services/api";
-import { useApiData } from "./useApiData";
-import { useLiveQuotes } from "../quotes/QuoteContext";
-import { mergeQuoteRows } from "../quotes/quoteMerge";
+import { useLiveRows } from "./useLiveRows";
 
 export function usePositions() {
-  const { data, loading, error, refresh } = useApiData(getPositions, [], 60000);
-  const positions = data || [];
-
-  const live = useLiveQuotes(positions.map((row) => row.symbol));
-
-  return {
-    positions: mergeQuoteRows(positions, Object.values(live)),
-    loading,
-    error,
-    refresh,
-  };
+  const { data, loading, error, refresh } = useLiveRows(getPositions);
+  return { positions: data, loading, error, refresh };
 }

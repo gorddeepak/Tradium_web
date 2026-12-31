@@ -43,7 +43,7 @@
     animation: none;
     opacity: 1;
     transform: none;
-    filter: blur(0.055em);
+    filter: blur(var(--hero-blur));
   }
   .skeleton-shimmer {
     animation: none;

@@ -17,7 +17,7 @@ from .postgres.models import (
     Position,
     Transaction,
 )
-from .rows import new_id, utcnow
+from .rows import new_id, utcnow as utcnow
 
 getcontext().prec = 28
 

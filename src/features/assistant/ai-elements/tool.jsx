@@ -1,4 +1,3 @@
-"use client";;
 import { Badge } from "@/components/ui/badge";
 import {
   Collapsible,
@@ -53,7 +52,7 @@ const statusIcons = {
   "output-error": <XCircleIcon className="size-4 text-red-600" />,
 };
 
-export const getStatusBadge = (status) => (
+const getStatusBadge = (status) => (
   <Badge className="gap-1.5 rounded-full text-xs" variant="secondary">
     {statusIcons[status]}
     {statusLabels[status]}
@@ -96,22 +95,6 @@ export const ToolContent = ({
       className
     )}
     {...props} />
-);
-
-export const ToolInput = ({
-  className,
-  input,
-  ...props
-}) => (
-  <div className={cn("space-y-2 overflow-hidden", className)} {...props}>
-    <h4
-      className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-      Parameters
-    </h4>
-    <div className="rounded-md bg-muted/50">
-      <CodeBlock code={JSON.stringify(input, null, 2)} language="json" />
-    </div>
-  </div>
 );
 
 export const ToolOutput = ({

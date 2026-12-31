@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { SearchIcon } from "lucide-react";
+import { History, SearchIcon, ArrowUpRight } from "lucide-react";
 
 import {
   Command,
@@ -16,11 +16,14 @@ import { fmtMoney, fmtPct, toneClass } from "@/utils/tradiumUtils";
 import { useInstrumentSearch } from "@/features/dashboard/hooks/useInstrumentSearch";
 import { ROUTES } from "@/pages/routes/routes";
 
-/* Global Ctrl+K stock search dialog — plain debounced API, no AI. */
-export function GlobalSearch({ open, onOpenChange, triggerClassName = "" }) {
+/* Search pages locally and debounce stock queries. */
+export function GlobalSearch({ pages, open, onOpenChange }) {
   const [query, setQuery] = useState("");
-  const { results, loading } = useInstrumentSearch(query, open);
+  const { results, loading, error } = useInstrumentSearch(query, open);
   const navigate = useNavigate();
+  const [recent, setRecent] = useState([]);
+  const term = query.trim().toLowerCase();
+  const destinations = pages.filter(page => page.label.toLowerCase().startsWith(term));
 
   // Toggle the search palette with Ctrl+K.
   useEffect(() => {
@@ -35,6 +38,7 @@ export function GlobalSearch({ open, onOpenChange, triggerClassName = "" }) {
   }, [open, onOpenChange]);
 
   const goToSymbol = (symbol) => {
+    setRecent(previous => [symbol, ...previous.filter(item => item !== symbol)].slice(0, 4));
     onOpenChange?.(false);
     setQuery("");
     navigate(ROUTES.instrument(symbol));
@@ -45,49 +49,66 @@ export function GlobalSearch({ open, onOpenChange, triggerClassName = "" }) {
       <button
         onClick={() => onOpenChange?.(true)}
         aria-label="Search stocks"
-        className={`flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-[13px] text-muted-foreground shadow-xs transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${triggerClassName}`}
+        className="flex items-center gap-2 h-11 rounded-lg px-2 xl:h-9 xl:border xl:border-border xl:bg-background xl:px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
       >
-        <SearchIcon size={14} />
-        <span className="hidden md:inline">Search</span>
-        <kbd className="hidden rounded border border-border bg-background px-1 font-sans text-[10px] font-semibold md:inline">
+        <SearchIcon size={18} />
+        <span className="hidden xl:inline">Search</span>
+        <kbd className="hidden rounded border border-border bg-background px-1 font-sans text-[10px] font-semibold xl:inline">
           Ctrl K
         </kbd>
       </button>
 
-      <CommandDialog open={open} onOpenChange={onOpenChange} title="Search stocks" description="Search NIFTY 50 stocks and indices">
+      <CommandDialog className="top-[12dvh] max-h-[76dvh] sm:top-[20dvh]" open={open} onOpenChange={onOpenChange} title="Search stocks" description="Search for stocks or jump to a page">
         <Command shouldFilter={false}>
           <CommandInput
-            placeholder="Search by symbol or name..."
+            placeholder="Search stocks or pages…"
             value={query}
             onValueChange={setQuery}
           />
-          <CommandList>
+          <CommandList className="max-h-[min(32rem,60dvh)]">
             {loading && query.trim() && (
               <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
                 <Spinner className="size-4" />
                 Searching...
               </div>
             )}
-            {!loading && query.trim() && results.length === 0 && (
-              <CommandEmpty>No matching stocks or indices.</CommandEmpty>
+            {!loading && query.trim() && results.length === 0 && !destinations.length && (
+              <CommandEmpty>{error ? "Search unavailable. Try again." : "No matching stocks, indices or pages."}</CommandEmpty>
             )}
-            {!query.trim() && !results.length && (
-              <div className="py-6 text-center text-sm text-muted-foreground">
-                Start typing to search stocks and indices.
-              </div>
+            {!term && recent.length > 0 && (
+              <CommandGroup heading="Recent stocks">
+                {recent.map(symbol => (
+                  <CommandItem key={symbol} value={"recent-" + symbol} onSelect={() => goToSymbol(symbol)}>
+                    <History /> {symbol}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            {destinations.length > 0 && (
+              <CommandGroup heading="Go to">
+                {destinations.map(({ label, to }) => (
+                  <CommandItem key={to} value={to} className="min-h-10" onSelect={() => {
+                    setQuery("");
+                    onOpenChange(false);
+                    navigate(to);
+                  }}>
+                    <ArrowUpRight /> {label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
             )}
             {results.length > 0 && query.trim() && (
               <CommandGroup heading="Stocks & Indices">
                 {results.map((r) => (
-                  <CommandItem
+                  <CommandItem className="min-h-11 [&>svg:last-child]:hidden"
                     key={r.symbol}
                     value={r.symbol}
                     onSelect={() => goToSymbol(r.symbol)}
                   >
                     <SearchIcon className="opacity-50" />
                     <span className="font-medium">{r.symbol}</span>
-                    <span className="truncate text-muted-foreground">{r.name}</span>
-                    <span className="ml-auto num text-xs text-muted-foreground">
+                    <span className="hidden min-w-0 truncate sm:inline text-muted-foreground">{r.name}</span>
+                    <span className="ml-auto shrink-0 num text-xs text-muted-foreground">
                       {typeof r.price === "number" ? fmtMoney(r.price) : "Unavailable"}
                     </span>
                     {typeof r.changePct === "number" && (

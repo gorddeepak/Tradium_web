@@ -4,7 +4,6 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import select, update
 
 from api import scheduler

@@ -1,3 +1,9 @@
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
+import { TableSearch, NoMatches } from "../components/FilterToolbar";
+import { CopyButton } from "@/components/CopyButton";
+import { ConfirmAction } from "../components/ConfirmAction";
 import { DataError } from "@/features/dashboard/components/DataError";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -5,7 +11,7 @@ import { MetricReadout, PageHeader, SideBadge, StatusPill, InstrumentCell, TD, T
 import { useOrders } from "@/features/dashboard/hooks/useOrders";
 import { useFunds } from "@/features/dashboard/FundsContext";
 import { usePagination } from "@/features/dashboard/hooks/usePagination";
-import { TableShell } from "@/features/dashboard/components/TableShell";
+import { FinancialRow, TableShell } from "@/features/dashboard/components/TableShell";
 import { PageShell } from "@/features/dashboard/components/PageShell";
 import { cancelOrder } from "@/services/api";
 import { cn } from "@/utils/utils";
@@ -15,7 +21,6 @@ const tabs = ["ALL", "OPEN", "EXECUTED", "CANCELLED", "REJECTED"];
 
 /* Column config: numeric:true right-aligns the column. */
 const columns = [
-  { key: "id", label: "Order ID" },
   { key: "instrument", label: "Instrument" },
   { key: "side", label: "Side" },
   { key: "type", label: "Type" },
@@ -24,6 +29,7 @@ const columns = [
   { key: "qty", label: "Qty", numeric: true },
   { key: "price", label: "Price", numeric: true },
   { key: "status", label: "Status" },
+  { key: "id", label: "Order ID" },
   { key: "time", label: "Time", numeric: true },
   { key: "action", label: "Action", numeric: true },
 ];
@@ -32,6 +38,7 @@ export default function OrdersPage() {
   const { orders, loading, refresh: refreshOrders, error: ordersError } = useOrders();
   // funds feeds the blocked-margin sub and refreshes on cancel (refund)
   const { funds, refresh: refreshFunds, error: fundsError } = useFunds();
+  const [query, setQuery] = useState("");
   const [tab, setTab] = useState("ALL");
   // A Set of ids that are cancelling right now.
   const [cancellingIds, setCancellingIds] = useState(() => new Set());
@@ -53,16 +60,21 @@ export default function OrdersPage() {
     }
   }
 
+  const term = query.trim().toLowerCase();
+  const matches = useMemo(() => term
+    ? orders.filter(o => [o.symbol, o.name, o._id].some(value => value?.toLowerCase().includes(term)))
+    : orders, [orders, term]);
+
   const rows = useMemo(
-    () => orders.filter((o) => tab === "ALL" || o.status === tab),
-    [orders, tab]
+    () => matches.filter((o) => tab === "ALL" || o.status === tab),
+    [matches, tab]
   );
 
   const counts = useMemo(() => {
-    const c = { ALL: orders.length };
-    for (const o of orders) c[o.status] = (c[o.status] ?? 0) + 1;
+    const c = { ALL: matches.length };
+    for (const o of matches) c[o.status] = (c[o.status] ?? 0) + 1;
     return c;
-  }, [orders]);
+  }, [matches]);
 
   const turnover = rows.reduce((s, o) => s + o.filled * o.price, 0);
 
@@ -81,15 +93,20 @@ export default function OrdersPage() {
   // Turnover uses all matching rows, not just this page.
   const { page, setPage, totalPages, pageRows } = usePagination(rows);
 
+  function selectStatus(status) {
+    setTab(status);
+    setPage(1);
+  }
+
   if (ordersError || fundsError) return <DataError />;
   return (
     <PageShell loading={loading}>
       <PageHeader
         eyebrow="Order book"
         title="Orders"
-        description="Every instruction sent to the exchange today and yesterday."
+        description="Track your simulated orders and manage open trades."
       >
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-border pl-0 md:grid-cols-3 md:gap-x-8 md:border-l md:pl-10">
+        <div className="metric-strip">
           {/* Today's filled buy/sell values. */}
           <MetricReadout
             label="Bought today"
@@ -98,33 +115,47 @@ export default function OrdersPage() {
             hint="Filled value of today's executed orders, buys and sells. Open and partial orders excluded"
           />
           <MetricReadout
-            label="Executed turnover"
+            label={term ? "Matching turnover" : "Executed turnover"}
             value={fmtMoney(turnover)}
-            hint={`Filled qty × price across every order in the ${tab.toLowerCase()} tab`}
+            hint="Filled quantity × price across all orders matching the current filters"
           />
           <MetricReadout
             label="Working orders"
-            value={String(counts["OPEN"] ?? 0)}
+            value={String(orders.filter(o => o.status === "OPEN").length)}
             sub={funds?.blockedInOrders ? `${fmtMoney(funds.blockedInOrders, { decimals: 0 })} blocked` : undefined}
             hint="Open orders. A buy's estimated total is blocked from available funds until it fills or is cancelled"
           />
         </div>
       </PageHeader>
 
-      <div className="animate-entry mb-4 flex w-fit gap-1 rounded-lg bg-secondary p-1 [animation-delay:100ms]">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-1 text-[11px] font-semibold capitalize transition-all",
-              t === tab ? "bg-surface shadow-sm ring-1 ring-black/5" : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {t.toLowerCase()}
-            <span className="num text-[10px] opacity-60">{counts[t] ?? 0}</span>
-          </button>
-        ))}
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <TableSearch query={query} label="Symbol or order ID"
+          onChange={value => { setQuery(value); setPage(1); }} />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="h-11 capitalize lg:hidden" aria-label={`Order status: ${tab.toLowerCase()}`}>
+              {tab === "ALL" ? "Status" : tab.toLowerCase()} <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuRadioGroup value={tab} onValueChange={selectStatus}>
+              {tabs.map(t => (
+                <DropdownMenuRadioItem key={t} value={t} className="min-h-11 capitalize">
+                  {t.toLowerCase()} <span className="num ml-auto">{counts[t] ?? 0}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div className="hidden gap-1 rounded-lg bg-secondary p-1 lg:flex">
+          {tabs.map(t => (
+            <button key={t} aria-pressed={t === tab} onClick={() => selectStatus(t)}
+              className={cn("flex items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold capitalize motion-safe:transition-colors",
+                t === tab ? "bg-surface shadow-sm ring-1 ring-black/5" : "text-muted-foreground hover:text-foreground")}>
+              {t.toLowerCase()} <span className="num opacity-60">{counts[t] ?? 0}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Orders aren't sortable, so the header is a plain row instead of SortableHead. */}
@@ -145,22 +176,22 @@ export default function OrdersPage() {
           </tr>
         }
         rows={rows}
-        colSpan={10}
-        empty="No orders with this status."
+        empty={orders.length ? (
+          <NoMatches onReset={() => { setQuery(""); selectStatus("ALL"); }} />
+        ) : "No orders yet."}
         page={page}
         totalPages={totalPages}
         onPageChange={setPage}
       >
         {pageRows.map((o) => (
-          <tr key={o._id} className="transition-colors hover:bg-surface-sunken">
-            <td className={cn(TD, "text-[11px] text-muted-foreground")}>{o._id.slice(-8).toUpperCase()}</td>
-            <td className={TD}>
+          <FinancialRow label={o.symbol} key={o._id} className="transition-colors hover:bg-surface-sunken">
+            <td data-cell="title" className={TD}>
               <InstrumentCell symbol={o.symbol} name={o.name} />
             </td>
-            <td className={TD}>
+            <td data-label="Side" className={TD}>
               <SideBadge value={o.side} accent={o.side === "BUY"} />
             </td>
-            <td className={cn(TD, "font-sans text-[11px] uppercase tracking-wide text-muted-foreground")}>
+            <td data-cell="detail" data-label="Type" className={cn(TD, "font-sans text-xs uppercase tracking-wide text-muted-foreground")}>
               {o.type.toLowerCase()}
               {/* Show the trigger price for stop orders. */}
               {(o.type === "SL" || o.type === "SL-M") && o.triggerPrice > 0 && (
@@ -175,42 +206,51 @@ export default function OrdersPage() {
                 </span>
               )}
             </td>
-            <td className={cn(TD, "font-sans text-[11px] uppercase tracking-wide text-muted-foreground")}>
+            <td data-cell="detail" data-label="Product" className={cn(TD, "font-sans text-xs uppercase tracking-wide text-muted-foreground")}>
               {o.product.toLowerCase()}
             </td>
-            <td className={TD_R}>
+            <td data-label="Qty" className={TD_R}>
               {o.filled}
               <span className="text-muted-foreground"> / {o.qty}</span>
             </td>
-            <td className={TD_R}>
+            <td data-label="Price" className={TD_R}>
               {fmtMoney(o.price)}
               {/* SL has a limit price; MARKET types have none. */}
-              {o.type === "SL" && <div className="font-sans text-[10px] text-muted-foreground">limit</div>}
+              {o.type === "SL" && <div className="font-sans text-xs text-muted-foreground">limit</div>}
               {(o.type === "MARKET" || o.type === "SL-M") && (
-                <div className="font-sans text-[10px] text-muted-foreground">at market</div>
+                <div className="font-sans text-xs text-muted-foreground">at market</div>
               )}
             </td>
-            <td className={TD}>
+            <td data-label="Status" className={TD}>
               <StatusPill status={o.status} />
             </td>
-            <td className={cn(TD_R, "text-[11px] text-muted-foreground")}>
+            <td data-cell="detail" data-label="Order ID" className={cn(TD, "text-xs text-muted-foreground")}>
+              <span className="inline-flex items-center gap-1">
+                <span title={o._id}>{o._id.slice(-8).toUpperCase()}</span>
+                <CopyButton text={o._id} label={`Copy full order ID for ${o.symbol}`} />
+              </span>
+            </td>
+            <td data-cell="detail" data-label="Time" className={cn(TD_R, "text-xs text-muted-foreground")}>
               {fmtDateTime(o.createdAt)}
             </td>
             {/* Cancel button only for open orders. */}
-            <td className={TD_R}>
+            <td data-cell="actions" className={TD_R}>
               {o.status === "OPEN" ? (
-                <button
-                  onClick={() => onCancel(o)}
-                  disabled={cancellingIds.has(o._id)}
-                  className="rounded-md border border-border px-2.5 py-1 font-sans text-[11px] font-semibold text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/5 hover:text-destructive disabled:opacity-50"
+                <ConfirmAction
+                  label="Cancel order"
+                  description={`Cancel the open portion of your ${o.side.toLowerCase()} order for ${o.qty} shares of ${o.symbol}? Any completed fills will remain.`}
+                  onConfirm={() => onCancel(o)}
                 >
-                  {cancellingIds.has(o._id) ? "Cancelling..." : "Cancel"}
-                </button>
+                  <button disabled={cancellingIds.has(o._id)}
+                    className="rounded-md border border-border px-3 py-1 font-sans text-xs font-semibold text-negative hover:bg-negative/10">
+                    {cancellingIds.has(o._id) ? "Cancelling..." : "Cancel"}
+                  </button>
+                </ConfirmAction>
               ) : (
                 <span className="text-muted-foreground/40">—</span>
               )}
             </td>
-          </tr>
+          </FinancialRow>
         ))}
       </TableShell>
       <div className="animate-entry mt-6 [animation-delay:200ms]">

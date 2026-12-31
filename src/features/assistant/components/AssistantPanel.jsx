@@ -1,3 +1,4 @@
+import { CopyButton } from "@/components/CopyButton";
 import {
     Conversation,
     ConversationContent,
@@ -11,7 +12,6 @@ import {
     PromptInputSubmit,
 } from '@/features/assistant/ai-elements/prompt-input';
 import { Tool, ToolHeader, ToolContent, ToolOutput } from '@/features/assistant/ai-elements/tool';
-import { Suggestion } from '@/features/assistant/ai-elements/suggestion';
 import { Spinner } from '@/components/ui/spinner';
 import { useState, useEffect, useRef } from 'react';
 import { Sparkles, X, User } from 'lucide-react';
@@ -37,7 +37,7 @@ function NovaAvatar() {
 // Small round icon for the user (shows their initials)
 function UserAvatar({ initials }) {
     return (
-        <div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-[11px] font-semibold text-muted-foreground">
+        <div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-xs font-semibold text-muted-foreground">
             {initials || <User className="size-3.5" />}
         </div>
     );
@@ -88,7 +88,7 @@ export default function AssistantPanel() {
     }, [seedContext]);
 
     return (
-        <div className="flex h-full flex-col bg-background">
+        <div className="flex h-full min-h-0 flex-col bg-surface">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
                 <div className="flex items-center gap-2.5">
@@ -98,16 +98,15 @@ export default function AssistantPanel() {
                         <p className="font-display text-sm font-extrabold tracking-tight">
                             Nova AI<span className="text-accent">.</span>
                         </p>
-                        <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <span className="size-1.5 rounded-full bg-positive" />
-                            Portfolio assistant
+                            Read-only portfolio assistant
                         </p>
                     </div>
                 </div>
                 <Button
                   variant="ghost"
-                  size="icon-sm"
-                  asChild
+                  size="icon"
                   onClick={() => setIsOpen(false)}
                   aria-label="Close"
                 >
@@ -118,19 +117,22 @@ export default function AssistantPanel() {
             {/* Messages */}
             {messages.length === 0 ? (
                 // Welcome screen (shown before any message)
-                <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 py-4 text-center">
                     <div className="flex size-12 items-center justify-center rounded-2xl bg-foreground text-background">
                         <Sparkles className="size-6" />
                     </div>
                     <h3 className="mt-4 font-display text-base font-semibold">
-                        Ask Nova AI anything<span className="text-accent">.</span>
+                        Ask about your account<span className="text-accent">.</span>
                     </h3>
                     <p className="mt-1.5 max-w-[17rem] text-sm text-muted-foreground">
-                        I can pull your real portfolio, positions, orders, watchlist, and funds.
+                        Explore your holdings, open positions, orders and available funds.
                     </p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
                         {suggestions.map((text) => (
-                            <Suggestion key={text} suggestion={text} onClick={() => sendMessage({ text })} />
+                            <Button key={text} type="button" variant="outline" size="sm"
+                                className="rounded-full px-4" onClick={() => sendMessage({ text })}>
+                                {text}
+                            </Button>
                         ))}
                     </div>
                 </div>
@@ -139,6 +141,7 @@ export default function AssistantPanel() {
                     <ConversationContent className="gap-6">
                         {messages.map((message) => {
                             const isUser = message.role === 'user';
+                            const reply = message.parts.filter(part => part.type === 'text').map(part => part.text).join('\n\n');
                             return (
                                 <div
                                     key={message.id}
@@ -165,7 +168,7 @@ export default function AssistantPanel() {
                                             if (part.type.startsWith('tool-')) {
                                                 return (
                                                     <Tool key={i} className="w-full">
-                                                        <ToolHeader type={part.type} state={part.state} />
+                                                        <ToolHeader title={part.type.replace(/^tool-(get)?/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ")} type={part.type} state={part.state} />
                                                         <ToolContent>
                                                             <ToolOutput output={part.output} errorText={part.errorText} />
                                                         </ToolContent>
@@ -174,6 +177,9 @@ export default function AssistantPanel() {
                                             }
                                             return null;
                                         })}
+                                        {!isUser && reply && (!isLoading || message !== messages.at(-1)) && (
+                                            <CopyButton label="Copy Nova reply" text={reply} />
+                                        )}
                                     </div>
                                 </div>
                             );
@@ -194,6 +200,11 @@ export default function AssistantPanel() {
                 </Conversation>
             )}
 
+            {status === "error" && (
+                <p role="alert" className="p-3 text-sm text-negative">
+                    Nova couldn’t respond. <button className="underline" onClick={() => chat.regenerate()}>Try again</button>
+                </p>
+            )}
             {/* Input box */}
             <div className="border-t border-border p-3">
                 <PromptInput
@@ -216,7 +227,7 @@ export default function AssistantPanel() {
                         flush against the input group's right border */}
                     <PromptInputSubmit className="mr-1" disabled={isLoading} />
                 </PromptInput>
-                <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                <p className="mt-2 text-center text-xs text-muted-foreground">
                     Nova can make mistakes and doesn’t give investment advice.
                 </p>
             </div>

@@ -1,6 +1,6 @@
 """Focused tests for the quote provider, market-hours gate and market sync."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
