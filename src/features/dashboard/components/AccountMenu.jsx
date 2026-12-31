@@ -4,7 +4,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"; // adjust path to match your actual shadcn ui folder location
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { LogOut, Moon, Sun } from "lucide-react";
@@ -38,26 +38,27 @@ export function AccountMenu() {
         <Button
           variant="secondary"
           size="xs"
-          className="grid size-7 place-items-center rounded-full outline outline-offset-[-1px] outline-black/5 transition-opacity hover:opacity-80"
+          aria-label="Account menu"
+          className="grid size-10 sm:size-7 place-items-center rounded-full outline outline-offset-[-1px] outline-black/5 transition-opacity hover:opacity-80"
         >
           {userInitials}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-  <div className="px-3 py-2">
-    <p className="text-sm font-semibold">{user?.username}</p>
-    <p className="text-[11px] text-muted-foreground">{user?.email}</p>
-  </div>
-  <DropdownMenuSeparator />
-  <DropdownMenuItem onSelect={handleToggleDark}>
-    {dark ? <Sun className="mr-2 size-3.5" /> : <Moon className="mr-2 size-3.5" />}
-    {dark ? "Light mode" : "Dark mode"}
-  </DropdownMenuItem>
-  <DropdownMenuSeparator />
-  <DropdownMenuItem onSelect={handleLogout} className="text-negative focus:text-negative">
-    <LogOut className="mr-2 size-3.5" /> Log out
-  </DropdownMenuItem>
-</DropdownMenuContent>
+        <div className="px-3 py-2">
+          <p className="break-words text-sm font-semibold">{user?.username}</p>
+          <p className="break-all text-xs text-muted-foreground">{user?.email}</p>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="min-h-11" onSelect={handleToggleDark}>
+          {dark ? <Sun className="mr-2 size-3.5" /> : <Moon className="mr-2 size-3.5" />}
+          {dark ? "Light mode" : "Dark mode"}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={handleLogout} className="min-h-11 text-negative focus:text-negative">
+          <LogOut className="mr-2 size-3.5" /> Log out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
     </DropdownMenu>
   );
 }

@@ -9,8 +9,8 @@ import { useHoldings } from "@/features/dashboard/hooks/useHoldings";
 import { usePagination } from "@/features/dashboard/hooks/usePagination";
 import { useSort } from "@/features/dashboard/hooks/useSort";
 import { useTableRows } from "@/features/dashboard/hooks/useTableRows";
-import { TableShell } from "@/features/dashboard/components/TableShell";
-import { FilterToolbar } from "@/features/dashboard/components/FilterToolbar";
+import { FinancialRow, TableShell } from "@/features/dashboard/components/TableShell";
+import { FilterToolbar, NoMatches } from "@/features/dashboard/components/FilterToolbar";
 import { PageShell } from "@/features/dashboard/components/PageShell";
 import { PortfolioTreemap } from "@/features/dashboard/components/PortfolioTreemap";
 import { ExitRulesDialog } from "@/features/dashboard/components/ExitRulesDialog";
@@ -83,7 +83,7 @@ export default function HoldingsPage() {
         title="Holdings"
         description="Long-term equity positions settled to your demat account."
       >
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-border pl-0 md:grid-cols-4 md:gap-x-8 md:border-l md:pl-10">
+        <div className="metric-strip">
           <MetricReadout
             label="Invested"
             value={fmtMoney(portfolio.invested)}
@@ -116,13 +116,14 @@ export default function HoldingsPage() {
           Partial valuation · {portfolio.unpricedCount} unpriced holdings excluded from market value, weights and P&amp;L.
         </p>
       )}
-      <FilterToolbar query={query} onQueryChange={setQuery} filter={filter} onFilterChange={setFilter} />
+      <FilterToolbar query={query} filter={filter}
+        onQueryChange={value => { setQuery(value); setPage(1); }}
+        onFilterChange={value => { setFilter(value); setPage(1); }} />
 
       {/* containerRef lets selectSymbol scroll to the tile's row. */}
       <TableShell
         header={<SortableHead columns={columns} sort={sort} dir={dir} onSort={toggle} />}
         rows={rows}
-        colSpan={9}
         empty={
           holdings.length === 0 ? (
             <div className="flex flex-col items-center gap-3">
@@ -132,7 +133,7 @@ export default function HoldingsPage() {
               </Button>
             </div>
           ) : (
-            "No holdings match that filter."
+            <NoMatches onReset={() => { setQuery(""); setFilter("all"); setPage(1); }} />
           )
         }
         page={page}
@@ -141,7 +142,7 @@ export default function HoldingsPage() {
         containerRef={tableRef}
       >
         {pageRows.map((h) => (
-          <tr
+          <FinancialRow label={h.symbol}
             key={h._id}
             data-symbol={h.symbol}
             className={cn(
@@ -150,19 +151,19 @@ export default function HoldingsPage() {
               h.symbol === highlighted ? "bg-accent/10" : "hover:bg-surface-sunken"
             )}
           >
-            <td className={TD}>
+            <td data-cell="title" className={TD}>
               <InstrumentCell symbol={h.symbol} name={h.name} />
             </td>
-            <td className={TD_R}>{h.qty}</td>
-            <td className={TD_R}>{fmtMoney(h.avgPrice)}</td>
-            <td className={TD_R} title={h.sourceTime ? `Quote as of ${new Date(h.sourceTime).toLocaleString("en-IN")}` : undefined}>{fmtMoney(h.ltp)}</td>
-            <td className={cn(TD_R, toneClass(h.dayChangePct))}>{fmtPct(h.dayChangePct)}</td>
-            <td className={TD_R}>{fmtMoney(h.value)}</td>
-            <td className={cn(TD_R, "text-muted-foreground")}>{fmtPct(h.weight)}</td>
-            <td className={TD_R}>
+            <td data-label="Qty" className={TD_R}>{h.qty}</td>
+            <td data-cell="detail" data-label="Average" className={TD_R}>{fmtMoney(h.avgPrice)}</td>
+            <td data-cell="detail" data-label="LTP" className={TD_R} title={h.sourceTime ? `Quote as of ${new Date(h.sourceTime).toLocaleString("en-IN")}` : undefined}>{fmtMoney(h.ltp)}</td>
+            <td data-cell="detail" data-label="Day" className={cn(TD_R, toneClass(h.dayChangePct))}>{fmtPct(h.dayChangePct)}</td>
+            <td data-cell="detail" data-label="Value" className={TD_R}>{fmtMoney(h.value)}</td>
+            <td data-cell="detail" data-label="Weight" className={cn(TD_R, "text-muted-foreground")}>{fmtPct(h.weight)}</td>
+            <td data-label="P&L" className={TD_R}>
               <PnlValue value={h.pnl} pct={h.pnlPct} />
             </td>
-            <td className={TD_R}>
+            <td data-cell="actions" className={TD_R}>
               {/* asChild keeps Trade a real <Link>. */}
               <div className="flex items-center justify-end gap-2">
                 <Button
@@ -182,7 +183,7 @@ export default function HoldingsPage() {
                 </Button>
               </div>
             </td>
-          </tr>
+          </FinancialRow>
         ))}
       </TableShell>
       {/* Holdings are always long, so exits are sell brackets. */}

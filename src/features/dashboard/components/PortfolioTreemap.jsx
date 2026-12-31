@@ -12,7 +12,7 @@ function DetailStrip({ row }) {
   if (!row) {
     return (
       <p className="text-[11px] text-muted-foreground">
-        Hover a tile for details. Click one to find it in the table above.
+        Tap or hover over a tile for details. Click one to find it in the table above.
       </p>
     );
   }
@@ -69,7 +69,7 @@ export function PortfolioTreemap({ rows, onSelectSymbol }) {
       description={`Tile size is market value, colour is total P&L${mode === "sector" ? ", grouped by sector" : ""}.`}
       /* Outside the click wrapper, so these can't trigger a select. */
       action={
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <HeatmapLegend cap={CAP} />
           {/* Same pills as the Holdings filter. */}
           <RangePills values={["stock", "sector"]} active={mode} onChange={setMode} />

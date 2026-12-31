@@ -68,13 +68,13 @@ export function LivePriceBadge({ className }) {
       title={title}
       aria-label={title}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2 py-1 text-[10px] font-semibold uppercase tracking-wider",
+        "inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2 py-1 text-[11px] font-semibold uppercase tracking-wider",
         view.text,
         className
       )}
     >
       <span className={cn("h-1.5 w-1.5 rounded-full", view.dot)} />
-      <span className="hidden sm:inline">{view.label}</span>
+      <span className="inline">{view.label}</span>
     </span>
   );
 }

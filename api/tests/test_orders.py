@@ -6,7 +6,7 @@ from decimal import Decimal
 import jwt
 from sqlalchemy import func, select
 
-from api.postgres.models import Fund, Holding, Order, Position, Transaction
+from api.postgres.models import Fund, Holding, Order, Transaction
 from api.tests.conftest import TEST_SECRET
 
 ORDER_KEYS = {

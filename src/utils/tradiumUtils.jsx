@@ -102,7 +102,7 @@ export function MetricReadout({ label, value, sub, tone, hint }) {
 
 export function Sunken({ className, children }) {
   return (
-    <section className={cn("rounded-xl border border-border bg-surface p-6 shadow-xs", className)}>
+    <section className={cn("rounded-xl border border-border bg-surface p-4 sm:p-6 shadow-xs", className)}>
       {children}
     </section>
   );
@@ -119,7 +119,7 @@ export function SectionHeading({ title, action, className }) {
 
 export function PageHeader({ eyebrow, title, description, children }) {
   return (
-    <header className="animate-entry mb-10 flex flex-wrap items-end justify-between gap-6">
+    <header className="animate-entry mb-6 flex flex-wrap items-end justify-between gap-6 sm:mb-10">
       <div>
         {eyebrow && (
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
@@ -172,14 +172,15 @@ export function SideBadge({ value, accent }) {
 
 export function RangePills({ values, active, onChange, capitalize }) {
   return (
-    <div className="flex gap-1 rounded-lg bg-secondary p-1">
+    <div className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-secondary p-1">
       {values.map((v) => (
         <button
           key={v}
           type="button"
+          aria-pressed={v === active}
           onClick={() => onChange(v)}
           className={cn(
-            "rounded-md px-3 py-1 text-[11px] font-semibold transition-all",
+            "rounded-md px-2 py-2 sm:px-3 sm:py-1 text-[11px] font-semibold transition-all",
             capitalize && "capitalize",
             v === active
               ? "bg-surface shadow-sm ring-1 ring-black/5"
@@ -226,9 +227,26 @@ export const FIELD_LABEL = "mb-1 block text-[10px] font-semibold uppercase track
 export function SortableHead({ columns, sort, dir, onSort }) {
   return (
     <tr className={TH_ROW}>
+      <th className="compact-sort" colSpan={columns.length + 1}>
+        <label className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          Sort by
+          <select className="h-11 min-w-0 flex-1 bg-transparent text-foreground"
+            value={sort} onChange={event => onSort(event.target.value)}>
+            {columns.map(column => (
+              <option className="bg-surface" key={column.key} value={column.key}>{column.label}</option>
+            ))}
+          </select>
+        </label>
+        <button className="flex h-11 items-center gap-1 px-2 text-xs font-medium text-accent"
+          aria-label={dir === "asc" ? "Sort descending" : "Sort ascending"} onClick={() => onSort(sort)}>
+          {dir === "asc" ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+          {dir === "asc" ? "Asc" : "Desc"}
+        </button>
+      </th>
       {columns.map((c) => (
         <th
           key={c.key}
+          aria-sort={sort === c.key ? (dir === "asc" ? "ascending" : "descending") : undefined}
           className={cn(
             TH,
             c.numeric && "text-right",
@@ -291,6 +309,7 @@ export function rowFromPosition(p) {
 
 /* Check SL/target inputs; returns an error message or null. */
 export function validateExits({ sl, tp, ltp, isLong }) {
+  if (!Number.isFinite(sl) || !Number.isFinite(tp)) return "Enter valid exit prices with up to four decimals";
   if ((sl > 0 || tp > 0) && !isUsablePrice(ltp)) {
     return "A market price is needed to validate your exit rules";
   }
@@ -319,7 +338,7 @@ export function validateExits({ sl, tp, ltp, isLong }) {
 /* Preview of gain/loss under the SL/TP inputs. */
 export function ExitPreview({ sl, tp, isLong, refPrice, ltp, qty }) {
   if (sl <= 0 && tp <= 0) return null;
-  if (!isUsablePrice(ltp)) return null;
+  if (!isUsablePrice(ltp) || !isUsablePrice(refPrice)) return null;
   // positive diff = gain, negative = loss (direction depends on long/short)
   const signed = (diff) => (diff < 0 ? "−" : "+") + fmtMoney(Math.abs(diff));
   const slDiff = isLong ? sl - refPrice : refPrice - sl;
@@ -327,7 +346,7 @@ export function ExitPreview({ sl, tp, isLong, refPrice, ltp, qty }) {
   const slValid = sl > 0 && (isLong ? sl < ltp : sl > ltp);
   const tpValid = tp > 0 && (isLong ? tp > ltp : tp < ltp);
   return (
-    <div className="num space-y-1 text-[11px]">
+    <div className="num space-y-1 text-xs">
       {slValid && (
         <p className="text-destructive">
           If stop hits ₹{sl.toFixed(2)}: {signed(slDiff)} ({(slDiff / refPrice * 100).toFixed(2)}%) per share

@@ -8,7 +8,7 @@ import {
   fmtMoney, fmtPct, isToday, StatusPill, toneClass, holdingMetrics, portfolioSummary,
 } from "@/utils/tradiumUtils";
 import { AllocationDonut } from "@/features/dashboard/components/AllocationDonut";
-import { TableShell } from "@/features/dashboard/components/TableShell";
+import { FinancialRow, TableShell } from "@/features/dashboard/components/TableShell";
 import { useHoldings } from "@/features/dashboard/hooks/useHoldings";
 import { useOrders } from "@/features/dashboard/hooks/useOrders";
 import { usePositions } from "@/features/dashboard/hooks/usePositions";
@@ -72,7 +72,7 @@ export default function DashboardHome() {
   /* Mirrors the loaded layout so nothing jumps when the data lands. */
   if (holdingsError || positionsError || ordersError || fundsError || watchlistError || portfoliohistoryError) return <DataError />;
   if (holdingsLoading || positionsLoading || fundsLoading) return (
-    <main className="mx-auto max-w-[1440px] px-6 py-8">
+    <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8">
       <div className="mb-10 flex flex-wrap items-end justify-between gap-8">
         <div className="space-y-2">
           <div className="skeleton-shimmer h-3.5 w-28 rounded-md" />
@@ -103,19 +103,17 @@ export default function DashboardHome() {
   );
 
   return (
-    <main className="mx-auto max-w-[1440px] px-6 py-8">
+    <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8">
       <header className="animate-entry mb-10 flex flex-wrap items-end justify-between gap-8">
         <div>
           <p className="mb-1 text-sm font-medium text-muted-foreground">
             {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
           </p>
-          <h1 className="font-display text-4xl font-extrabold tracking-tight">
+          <h1 className="font-display break-words text-4xl font-extrabold tracking-tight">
             Welcome{user?.username ? `, ${user.username}` : ""}.
           </h1>
         </div>
-        {/* 4 columns from md up so the row fits beside the heading at almost
-            every desktop width (see the matching grid in the loaded header). */}
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-border pl-0 md:grid-cols-4 md:gap-x-8 md:border-l md:pl-10">
+        <div className="metric-strip">
           {/* The only card that spans all three books, so its sub doubles as a
               legend: the three components add up to the headline number. */}
           <MetricReadout
@@ -158,14 +156,14 @@ export default function DashboardHome() {
         </p>
       )}
 
-      <div className="grid grid-cols-12 gap-8">
-        <div className="col-span-12 space-y-8 lg:col-span-8">
-          <Sunken className="animate-entry [animation-delay:100ms]">
+      <div className="grid gap-5 lg:grid-cols-12 lg:gap-8">
+        <div className="contents lg:block lg:space-y-8 lg:col-span-8">
+          <Sunken className="animate-entry order-first [animation-delay:100ms]">
             <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-sm font-semibold">Performance over time</h2>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Holdings + open positions at market vs cost basis — cash excluded, {range === "ALL" ? "since inception" : `last ${range}`}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Holdings and positions, excluding cash · {range === "ALL" ? "since inception" : `last ${range}`}
                 </p>
               </div>
               <RangePills values={ranges} active={range} onChange={setRange} />
@@ -174,7 +172,12 @@ export default function DashboardHome() {
               {seriesLoading ? (
                 <div className="skeleton-shimmer h-[320px]" />
               ) : (
-                <PerformanceChart data={series.length < 2 ? flatSeries : series} up={overallPnl >= 0} />
+                series.length === 0 ? (
+                  <div className="grid min-h-48 place-content-center gap-3 text-center text-sm text-muted-foreground">
+                    <p>Performance will appear once portfolio history is available.</p>
+                    <Link className="font-medium text-accent" to={ROUTES.markets}>Explore markets →</Link>
+                  </div>
+                ) : <PerformanceChart data={series.length < 2 ? flatSeries : series} up={overallPnl >= 0} />
               )}
             </Suspense>
           </Sunken>
@@ -186,7 +189,6 @@ export default function DashboardHome() {
                 View all holdings
               </Link>
             </div>
-            {/* Not sortable and always has rows (top 4), so no header sort and no empty state. */}
             <TableShell
               header={
                 <tr className={TH_ROW}>
@@ -199,20 +201,20 @@ export default function DashboardHome() {
                 </tr>
               }
               rows={topHoldings}
-              colSpan={6}
+              empty={<Link to={ROUTES.markets} className="text-accent">Explore stocks to start your portfolio →</Link>}
             >
               {topHoldings.map((h) => {
                 const m = holdingMetrics(h);
                 return (
-                  <tr key={h._id} className="group transition-colors hover:bg-surface-sunken">
-                    <td className={TD}>
+                  <FinancialRow label={h.symbol} key={h._id} className="group transition-colors hover:bg-surface-sunken">
+                    <td data-cell="title" className={TD}>
                       <InstrumentCell symbol={h.symbol} name={h.name} />
                     </td>
-                    <td className={TD_R}>{h.qty}</td>
-                    <td className={TD_R}>{fmtMoney(h.avgPrice)}</td>
-                    <td className={TD_R} title={h.sourceTime ? `Quote as of ${new Date(h.sourceTime).toLocaleString("en-IN")}` : undefined}>{fmtMoney(h.ltp)}</td>
-                    <td className={TD_R}><PnlValue value={m.pnl} pct={m.pnlPct} /></td>
-                    <td className={TD_R}>
+                    <td data-cell="detail" data-label="Qty" className={TD_R}>{h.qty}</td>
+                    <td data-cell="detail" data-label="Average" className={TD_R}>{fmtMoney(h.avgPrice)}</td>
+                    <td data-label="LTP" className={TD_R} title={h.sourceTime ? `Quote as of ${new Date(h.sourceTime).toLocaleString("en-IN")}` : undefined}>{fmtMoney(h.ltp)}</td>
+                    <td data-label="P&L" className={TD_R}><PnlValue value={m.pnl} pct={m.pnlPct} /></td>
+                    <td data-cell="actions" className={TD_R}>
                       <Button
                         asChild
                         size="xs"
@@ -221,7 +223,7 @@ export default function DashboardHome() {
                         <Link to={ROUTES.instrument(h.symbol)}>Trade</Link>
                       </Button>
                     </td>
-                  </tr>
+                  </FinancialRow>
                 );
               })}
             </TableShell>
@@ -255,11 +257,11 @@ export default function DashboardHome() {
           />
         </div>
 
-        <div className="col-span-12 space-y-8 lg:col-span-4">
-          <Sunken className="animate-entry [animation-delay:300ms] p-5">
+        <div className="contents lg:block lg:space-y-8 lg:col-span-4">
+          <Sunken className="animate-entry order-first [animation-delay:300ms] p-5">
             <SectionHeading
               title="Watchlist"
-              action={<Link to="/dashboard/watchlist" className="text-[11px] font-semibold text-accent hover:underline">Manage</Link>}
+              action={<Link to="/dashboard/watchlist" className="text-xs font-semibold text-accent hover:underline">Manage</Link>}
             />
             <div className="space-y-1">
               {watchlistLoading ? (
@@ -272,7 +274,7 @@ export default function DashboardHome() {
                   </div>
                 ))
               ) : watchlist.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No instruments added yet.</p>
+                <p className="text-xs text-muted-foreground">Add your first symbol using Manage.</p>
               ) : (
                 watchlist.slice(0, 5).map((w) => (
                   <Link
@@ -284,12 +286,12 @@ export default function DashboardHome() {
                         price and day change stacked right, sparkline between. */}
                     <div className="flex min-w-0 grow flex-col">
                       <span className="truncate text-sm font-semibold">{w.symbol}</span>
-                      <span className="text-[10px] text-muted-foreground">{w.exchange}</span>
+                      <span className="text-xs text-muted-foreground">{w.exchange}</span>
                     </div>
-                    <Sparkline points={sparkHistory[w.symbol]} className="mx-2" />
-                    <div className="flex w-[76px] shrink-0 flex-col items-end">
+                    <Sparkline points={sparkHistory[w.symbol]} width={56} height={21} className="mx-2" />
+                    <div className="flex min-w-[76px] shrink-0 flex-col items-end">
                       <span className="num text-[12px]">{fmtMoney(w.ltp)}</span>
-                      <span className={cn("num text-[10px]", toneClass(w.dayChangePct))}>
+                      <span className={cn("num text-xs", toneClass(w.dayChangePct))}>
                         {fmtPct(w.dayChangePct)}
                       </span>
                     </div>
@@ -307,7 +309,7 @@ export default function DashboardHome() {
           <Sunken className="animate-entry [animation-delay:500ms] p-5">
             <SectionHeading
               title="Recent orders"
-              action={<Link to="/dashboard/orders" className="text-[11px] font-semibold text-accent hover:underline">All orders</Link>}
+              action={<Link to="/dashboard/orders" className="text-xs font-semibold text-accent hover:underline">All orders</Link>}
             />
             <div className="space-y-4">
               {ordersLoading ? (
@@ -328,7 +330,7 @@ export default function DashboardHome() {
                   <div key={o._id} className="flex items-start justify-between">
                     <div className="flex flex-col">
                       <span className="text-[12px] font-semibold">{o.side === "BUY" ? "Buy" : "Sell"} {o.symbol}</span>
-                      <span className="num text-[10px] text-muted-foreground">
+                      <span className="num text-xs text-muted-foreground">
                         {o.qty} × {fmtMoney(o.price)} · {new Date(o.createdAt).toLocaleTimeString()}
                       </span>
                     </div>

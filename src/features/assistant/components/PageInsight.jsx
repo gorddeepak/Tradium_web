@@ -49,11 +49,11 @@ export default function PageInsight({ page, data }) {
         </p>
         {/* Sends the insight text above (not the raw data) so the chat bubble stays readable */}
         <button
-          onClick={() => openWithContext({ page, insight: completion })}
-          disabled={!completion}
+          onClick={() => error ? complete("", { body: { page, data } }) : openWithContext({ page, insight: completion })}
+          disabled={isLoading || (!completion && !error)}
           className="mt-2 inline-flex items-center gap-1 rounded-md border border-background/20 bg-background/5 px-3 py-1.5 text-xs font-semibold text-background/90 transition-colors hover:bg-background/10 hover:text-background disabled:opacity-40"
         >
-          Ask about this
+          {error ? "Try again" : "Ask about this"}
         </button>
       </div>
       <div className="absolute right-0 top-0 size-32 -translate-y-10 translate-x-10 rounded-full bg-accent/20 blur-3xl" />

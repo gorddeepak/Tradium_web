@@ -1,3 +1,4 @@
+import { PasswordField } from "../components/PasswordField";
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import AuthCard from "@/features/auth/components/AuthCard";
@@ -70,33 +71,29 @@ export default function Login() {
             autoComplete="email"
             placeholder="you@example.com"
             value={form.email}
+            required
             onChange={handleChange}
           />
         </div>
 
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
-            <Link to="#" className="text-xs font-medium text-muted-foreground hover:text-foreground">
-              Forgot password?
-            </Link>
-          </div>
-          <Input
+          <Label htmlFor="password">Password</Label>
+          <PasswordField
             id="password"
             name="password"
-            type="password"
             autoComplete="current-password"
             placeholder="••••••••"
             value={form.password}
+            required
             onChange={handleChange}
           />
         </div>
 
         {error && (
-          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+          <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
         )}
 
-        <Button type="submit" disabled={loading} className="mt-2 w-full">
+        <Button type="submit" disabled={loading} className="mt-1 h-12 w-full">
           {loading ? "Logging in…" : "Log in"}
         </Button>
       </form>

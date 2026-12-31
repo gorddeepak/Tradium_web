@@ -1,3 +1,4 @@
+import { initTheme } from "@/utils/theme";
 import { useEffect } from "react";
 import {
   MarketingNav,
@@ -16,7 +17,7 @@ import { useDocumentHead } from "@/hooks/useDocumentHead";
 
 export default function LandingPage() {
   useDocumentHead({
-    title: "Tradium — practice trades with a sharper dashboard",
+    title: "Tradium — NSE paper trading with virtual money",
     description:
       "A mock NSE trading dashboard: holdings, positions, orders, watchlist, funds and single-stock execution, with an assistant that reads your portfolio. No real money involved.",
   });
@@ -25,6 +26,7 @@ export default function LandingPage() {
   // if the user switched it on inside the dashboard.
   useEffect(() => {
     document.documentElement.classList.remove("dark");
+    return () => initTheme();
   }, []);
 
   return (

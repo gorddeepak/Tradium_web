@@ -1,7 +1,7 @@
 """Integration tests against a real PostgreSQL database."""
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import bcrypt

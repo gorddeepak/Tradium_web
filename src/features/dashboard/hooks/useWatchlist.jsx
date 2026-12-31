@@ -1,12 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "@/services/api";
-import { useApiData } from "./useApiData";
-import { useLiveQuotes } from "../quotes/QuoteContext";
-import { mergeQuoteRows } from "../quotes/quoteMerge";
-
-/* Poll the watchlist while the market is open; the backend refreshes ltp
-   every minute. */
-const POLL_MS = 30000;
+import { useLiveRows } from "./useLiveRows";
 
 // A row that moved gets a fresh stamp so a second move in the same direction
 // replays the flash animation instead of being ignored.
@@ -22,15 +16,10 @@ function flashFor(previousPrice, price) {
 }
 
 export function useWatchlist() {
-  const { data: items, setData: setItems, loading, error } = useApiData(
-    getWatchlist, [], POLL_MS
-  );
+  const { data: watchlist, setData: setItems, loading, error } = useLiveRows(getWatchlist);
   // id -> { dir, stamp } for rows whose ltp moved, so the rail can flash them
   const [flashes, setFlashes] = useState({});
   const prevPrices = useRef({});
-  const live = useLiveQuotes(items.map((item) => item.symbol));
-  const watchlist = useMemo(() => mergeQuoteRows(items, Object.values(live)), [items, live]);
-
   useEffect(() => {
     const changed = {};
     for (const item of watchlist) {

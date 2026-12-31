@@ -1,3 +1,4 @@
+import { PasswordField } from "../components/PasswordField";
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthCard from "@/features/auth/components/AuthCard";
@@ -55,7 +56,7 @@ export default function Signup() {
   return (
     <AuthCard
       title="Open an account"
-      subtitle="Start trading with Tradium in minutes."
+      subtitle="Create your free paper trading account."
       footer={
         <>
           Already have an account?{" "}
@@ -75,6 +76,7 @@ export default function Signup() {
             autoComplete="name"
             placeholder="Jane Doe"
             value={form.name}
+            required
             onChange={handleChange}
           />
         </div>
@@ -88,46 +90,52 @@ export default function Signup() {
             autoComplete="email"
             placeholder="you@example.com"
             value={form.email}
+            required
             onChange={handleChange}
           />
         </div>
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="password">Password</Label>
-          <Input
+          <PasswordField
             id="password"
+            minLength={8}
             name="password"
-            type="password"
             autoComplete="new-password"
             placeholder="At least 8 characters"
             value={form.password}
+            required
             onChange={handleChange}
           />
         </div>
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="confirmPassword">Confirm password</Label>
-          <Input
+          <PasswordField
+            aria-invalid={Boolean(form.confirmPassword && form.confirmPassword !== form.password)}
             id="confirmPassword"
             name="confirmPassword"
-            type="password"
             autoComplete="new-password"
             placeholder="Re-enter your password"
             value={form.confirmPassword}
+            required
             onChange={handleChange}
           />
         </div>
 
+        {form.confirmPassword && form.confirmPassword !== form.password && (
+          <p className="text-sm text-negative">Passwords don’t match.</p>
+        )}
         {error && (
-          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+          <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
         )}
 
-        <Button type="submit" disabled={loading} className="mt-2 w-full">
+        <Button type="submit" disabled={loading} className="mt-1 h-12 w-full">
           {loading ? "Creating account…" : "Open account"}
         </Button>
 
         <p className="text-center text-[11px] text-muted-foreground">
-          By continuing, you agree to Tradium's Terms and Privacy Policy.
+          Only virtual funds are used. No bank details required.
         </p>
       </form>
     </AuthCard>

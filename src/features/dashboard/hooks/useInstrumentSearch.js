@@ -1,29 +1,28 @@
 import { useEffect, useState } from "react";
 import { searchInstruments } from "@/services/api";
 
-/* Debounced search shared by the watchlist add form and the Ctrl+K palette.
-   Hits the server cache, not Gemini. */
+// Ignore responses for an earlier query when the user keeps typing.
 export function useInstrumentSearch(query, enabled = true) {
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [response, setResponse] = useState(null);
+  const term = enabled ? query.trim() : "";
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (!enabled || !trimmed) return;
-
+    if (!term) return;
+    let active = true;
     const timer = setTimeout(async () => {
-      setLoading(true);
       try {
-        setResults(await searchInstruments(trimmed));
+        const results = await searchInstruments(term);
+        if (active) setResponse({ term, results });
       } catch {
-        setResults([]);
-      } finally {
-        setLoading(false);
+        if (active) setResponse({ term, results: [], error: true });
       }
     }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [term]);
 
-    return () => clearTimeout(timer);
-  }, [query, enabled]);
-
-  return { results, loading };
+  if (term && response?.term === term) return response;
+  return { results: [], loading: Boolean(term) };
 }

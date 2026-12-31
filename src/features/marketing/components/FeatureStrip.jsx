@@ -99,23 +99,15 @@ function TicketExhibit() {
 
 function FundsExhibit() {
   return (
-    <div>
-      {/* The screenshot starts at the method list, so the step's heading is
-         supplied here. */}
-      <p className="mb-1 block font-sans text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Deposit methods
-      </p>
-      {/* A real crop of the deposit-methods step, "Coming soon" greys included. */}
-      <img
-        src={depositImg}
-        alt="Tradium confirm-deposit step for ₹25,000: UPI and net banking greyed out as coming soon, paper cash selected as the available method"
-        width={786}
-        height={395}
-        loading="lazy"
-        decoding="async"
-        className="block w-full border border-border"
-      />
-    </div>
+    <img
+      src={depositImg}
+      alt="Paper cash deposit review showing the amount and the balance before and after confirmation"
+      width={448}
+      height={308}
+      loading="lazy"
+      decoding="async"
+      className="mx-auto block w-full max-w-xs rounded-xl border border-border"
+    />
   );
 }
 
@@ -211,8 +203,8 @@ const exhibits = [
   },
   {
     icon: Wallet,
-    title: "Paper cash, one click",
-    lead: "Deposit and withdraw instantly.",
+    title: "Paper cash",
+    lead: "Review your balance before you confirm.",
     render: FundsExhibit,
   },
   {

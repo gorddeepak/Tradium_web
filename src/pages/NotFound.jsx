@@ -1,14 +1,13 @@
+import { Link } from "react-router-dom";
+import { BrandLogo } from "@/components/BrandLogo";
 
-function Notfound() {
+export default function NotFound() {
   return (
-    <div className="container p-5 mb-5">
-      <div className="row text-center">
-        <h1 className="mt-5">404 Not Found</h1>
-        <p>Sorry, the page you are looking for does not exist.</p>
-      </div>
-    </div>
-  )
+    <main className="account-screen grid min-h-dvh place-content-center gap-5 p-6">
+      <BrandLogo />
+      <h1 className="text-3xl font-semibold">404 · Page not found</h1>
+      <p className="text-muted-foreground">Check the address or return to Tradium.</p>
+      <Link className="font-medium text-accent" to="/">Back to home →</Link>
+    </main>
+  );
 }
-
-export default Notfound
-

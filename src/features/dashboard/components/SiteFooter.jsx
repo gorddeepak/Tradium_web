@@ -5,11 +5,11 @@ export function SiteFooter() {
   const open = isMarketOpen();
 
   return (
-    <footer className="mx-auto mt-16 max-w-[1440px] border-t border-border px-6 py-10">
+    <footer className="mx-auto mt-10 w-full max-w-[1440px] border-t border-border px-6 py-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         {/* No company entity or Terms/Privacy links — Tradium can't back those claims. */}
         <div className="text-[11px] font-medium text-muted-foreground">
-          Tradium — a portfolio project, not a brokerage. No real money.
+          Tradium · Paper trading with virtual funds
         </div>
         {/* Colour follows the open state, so "closed" isn't green. */}
         <div

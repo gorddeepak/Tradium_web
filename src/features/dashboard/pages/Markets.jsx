@@ -9,8 +9,8 @@ import { useMarketOverview } from "@/features/dashboard/hooks/useMarketOverview"
 import { usePagination } from "@/features/dashboard/hooks/usePagination";
 import { useSort } from "@/features/dashboard/hooks/useSort";
 import { useTableRows } from "@/features/dashboard/hooks/useTableRows";
-import { TableShell } from "@/features/dashboard/components/TableShell";
-import { FilterToolbar } from "@/features/dashboard/components/FilterToolbar";
+import { FinancialRow, TableShell } from "@/features/dashboard/components/TableShell";
+import { FilterToolbar, NoMatches } from "@/features/dashboard/components/FilterToolbar";
 import { PageShell } from "@/features/dashboard/components/PageShell";
 import { SectorHeatmap } from "@/features/dashboard/components/SectorHeatmap";
 import { Button } from "@/components/ui/button";
@@ -79,7 +79,7 @@ export default function MarketsPage() {
         title="Markets"
         description={
           asOf
-            ? "Live NIFTY 50 constituents, refreshed every five minutes."
+            ? `NIFTY 50 · Snapshot ${new Date(asOf).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`
             : stocks.length || indices.length
               ? "NIFTY 50 constituents. Prices are temporarily unavailable."
               : "Live NIFTY 50 constituents. Awaiting the first market sync."
@@ -87,7 +87,7 @@ export default function MarketsPage() {
       >
         {/* Three indices plus breadth, in the same four-up grid the other pages
             use for their headline metrics. */}
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-border pl-0 md:grid-cols-4 md:gap-x-8 md:border-l md:pl-10">
+        <div className="metric-strip">
           {indices.map((i) => (
             <MetricReadout
               key={i.symbol}
@@ -107,6 +107,10 @@ export default function MarketsPage() {
                   <span className="text-positive">{breadth.up} ↑</span>
                   <span className="text-muted-foreground"> / </span>
                   <span className="text-negative">{breadth.down} ↓</span>
+                  <span className="mt-2 flex h-1 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                    <span className="bg-positive" style={{ width: breadth.up / priced.length * 100 + "%" }} />
+                    <span className="bg-negative" style={{ width: breadth.down / priced.length * 100 + "%" }} />
+                  </span>
                 </>
               ) : (
                 "—"
@@ -127,38 +131,39 @@ export default function MarketsPage() {
 
       {/* Same three filter pills as Holdings; no "most active" — the Volume
           column already sorts. */}
-      <FilterToolbar query={query} onQueryChange={setQuery} filter={filter} onFilterChange={setFilter} />
+      <FilterToolbar query={query} filter={filter}
+        onQueryChange={value => { setQuery(value); setPage(1); }}
+        onFilterChange={value => { setFilter(value); setPage(1); }} />
 
       <TableShell
         header={<SortableHead columns={columns} sort={sort} dir={dir} onSort={toggle} />}
         rows={rows}
-        colSpan={7}
-        empty={stocks.length === 0 ? "Awaiting the first market sync." : "No constituents match that filter."}
+        empty={stocks.length === 0 ? "Awaiting the first market sync." : <NoMatches onReset={() => { setQuery(""); setFilter("all"); setPage(1); }} />}
         page={page}
         totalPages={totalPages}
         onPageChange={setPage}
       >
         {pageRows.map((s) => (
-          <tr key={s.symbol} className="group transition-colors hover:bg-surface-sunken">
-            <td className={TD}>
+          <FinancialRow label={s.symbol} key={s.symbol} className="group transition-colors hover:bg-surface-sunken">
+            <td data-cell="title" className={TD}>
               <InstrumentCell symbol={s.symbol} name={s.name} />
             </td>
-            <td className={TD_R}>
+            <td data-label="LTP" className={TD_R}>
               {hasPrice(s.ltp) ? fmtMoney(s.ltp) : <span className="text-muted-foreground">Unavailable</span>}
             </td>
-            <td className={cn(TD_R, hasPrice(s.ltp) ? toneClass(s.dayChangePct) : "text-muted-foreground")}>
+            <td data-label="Change" className={cn(TD_R, hasPrice(s.ltp) ? toneClass(s.dayChangePct) : "text-muted-foreground")}>
               {hasPrice(s.ltp)
                 ? <>{fmtMoney(s.dayChange, { sign: true })} ({fmtPct(s.dayChangePct)})</>
                 : "—"}
             </td>
-            <td className={TD_R}>{s.volume == null ? "—" : fmtVolume(s.volume)}</td>
-            <td className={TD_R}>{s.marketCap > 0 ? fmtCap(s.marketCap) : "—"}</td>
-            <td className={TD_R}>
+            <td data-cell="detail" data-label="Volume" className={TD_R}>{s.volume == null ? "—" : fmtVolume(s.volume)}</td>
+            <td data-cell="detail" data-label="Market cap" className={TD_R}>{s.marketCap > 0 ? fmtCap(s.marketCap) : "—"}</td>
+            <td data-cell="actions" className={TD_R}>
               <Button asChild size="xs" variant="contrast">
                 <Link to={ROUTES.instrument(s.symbol)}>Trade</Link>
               </Button>
             </td>
-          </tr>
+          </FinancialRow>
         ))}
       </TableShell>
 

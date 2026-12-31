@@ -31,7 +31,7 @@ export function TablePagination({ page, totalPages, onPageChange }) {
 
   return (
     <Pagination className="justify-end border-t border-border px-4 py-3">
-      <PaginationContent>
+      <PaginationContent className="flex-wrap justify-center">
         <PaginationItem>
           <Button
             variant="ghost"

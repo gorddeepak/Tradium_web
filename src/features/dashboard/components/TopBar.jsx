@@ -1,150 +1,84 @@
 import { useState } from "react";
-import { NavLink, Link } from "react-router-dom";
-import { useFunds } from "@/features/dashboard/FundsContext";
+import { NavLink, Link, useLocation } from "react-router-dom";
+import { ChartCandlestick, ChartNoAxesCombined, Ellipsis, House, PieChart, Sparkles } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useFunds } from "../FundsContext";
 import { fmtMoney } from "@/utils/tradiumUtils";
 import { AccountMenu } from "./AccountMenu";
 import { GlobalSearch } from "./GlobalSearch";
-import { LivePriceBadge } from "@/features/dashboard/quotes/LivePriceBadge";
+import { LivePriceBadge } from "../quotes/LivePriceBadge";
 import { ROUTES } from "@/pages/routes/routes";
-import { Menu, SearchIcon, Sparkles, X } from 'lucide-react';
 
 const links = [
-  { to: ROUTES.dashboard, label: "Dashboard" },
-  // Markets is the only market-wide link; the rest are account-specific.
-  { to: ROUTES.markets, label: "Markets" },
-  { to: ROUTES.watchlist, label: "Trade" },
-  { to: ROUTES.holdings, label: "Holdings" },
+  { to: ROUTES.dashboard, label: "Dashboard", mobile: "Home", icon: House },
+  { to: ROUTES.markets, label: "Markets", icon: ChartNoAxesCombined },
+  { to: ROUTES.watchlist, label: "Trade", icon: ChartCandlestick },
+  { to: ROUTES.holdings, label: "Holdings", mobile: "Portfolio", icon: PieChart },
   { to: ROUTES.positions, label: "Positions" },
   { to: ROUTES.orders, label: "Orders" },
   { to: ROUTES.funds, label: "Funds" },
 ];
 
-export function TopBar({ onOpenAssistant }) {
+export default function TopBar({ onOpenAssistant }) {
   const { funds } = useFunds();
-  // mobile only: toggles the dropdown nav panel below md
-  const [mobileOpen, setMobileOpen] = useState(false);
-  // search palette state — on mobile it opens from the menu panel
   const [searchOpen, setSearchOpen] = useState(false);
+  const { pathname } = useLocation();
+  const more = links.slice(4);
   return (
-    <nav className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-md">
-      {/* px-4 on phones keeps the bar from feeling crowded at 375px. */}
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-10">
-          <Link to={ROUTES.dashboard} className="font-display text-xl font-extrabold tracking-tighter">
-            Tradium<span className="text-accent">.</span>
-          </Link>
-          {/* Full-height links so the underline sits on the border. */}
-          <div className="hidden h-full items-center gap-6 text-sm font-medium md:flex">
-            {links.map((l) => (
-              <NavLink
-                key={l.to}
-                to={l.to}
-                end={l.to === ROUTES.dashboard}
-                className={({ isActive }) =>
-                  `relative flex h-full items-center transition-colors ${
-                    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-                  } after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:rounded-t-full after:bg-accent after:transition-opacity after:content-[''] ${
-                    isActive ? "after:opacity-100" : "after:opacity-0 hover:after:opacity-40"
-                  }`
-                }
-              >
-                {l.label}
+    <>
+      <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-6">
+          <BrandLogo to={ROUTES.dashboard} />
+          <nav className="hidden h-full gap-4 text-sm font-medium lg:flex xl:gap-6">
+            {links.map(({ to, label }) => (
+              <NavLink key={to} to={to} end={to === ROUTES.dashboard}
+                className="flex items-center border-b-2 border-transparent text-muted-foreground hover:text-foreground aria-[current=page]:border-accent aria-[current=page]:text-foreground">
+                {label}
               </NavLink>
             ))}
-          </div>
-        </div>
-        <div className="flex items-center gap-2 sm:gap-3">
-          <GlobalSearch
-            open={searchOpen}
-            onOpenChange={setSearchOpen}
-            triggerClassName="hidden md:flex"
-          />
-          <LivePriceBadge />
-          {/* Solid dark — the navbar's one primary action. */}
-          <button
-            onClick={onOpenAssistant}
-            className="hidden items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-[13px] font-semibold text-background shadow-sm transition-all hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground md:flex"
-          >
-            <Sparkles size={14} className="text-accent" />
-            {/* Accent period, like the Tradium logo. */}
-            <span className="hidden sm:inline font-display font-extrabold tracking-tight">
-              Ask Nova AI<span className="text-accent">.</span>
-            </span>
-          </button>
-          <div className="flex items-center gap-3 rounded-md border border-border bg-surface px-3 py-1 shadow-xs">
-            {/* Label hidden below sm — the number alone reads fine there. */}
-            <div className="flex flex-col items-end">
-              <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:block">
-                Available balance
-              </span>
-              <span className="num text-sm">{fmtMoney(funds?.available ?? 0)}</span>
+          </nav>
+          <div className="flex items-center gap-1 sm:gap-3">
+            <GlobalSearch pages={links} open={searchOpen} onOpenChange={setSearchOpen} />
+            <LivePriceBadge className="hidden sm:inline-flex" />
+            <button aria-label="Ask Nova AI" onClick={onOpenAssistant}
+              className="flex h-10 items-center gap-1.5 rounded-md bg-foreground px-3 text-[13px] font-extrabold tracking-tight text-background hover:opacity-85 sm:h-8">
+              <Sparkles size={15} className="text-accent" />
+              <span className="hidden sm:inline">Ask Nova AI<span className="text-accent">.</span></span>
+            </button>
+            <div className="flex items-center gap-3 sm:rounded-md sm:border sm:border-border sm:bg-surface sm:px-3 sm:py-1 sm:shadow-xs">
+              <Link to={ROUTES.funds} className="hidden border-r border-border pr-3 text-right sm:block lg:hidden xl:block">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Available balance</span>
+                <span className="num text-sm">{funds?.available == null ? "—" : fmtMoney(funds.available)}</span>
+              </Link>
+              <AccountMenu />
             </div>
-            <div className="h-6 w-px bg-border" />
-            <AccountMenu />
           </div>
-          {/* Mobile menu button for the hidden nav links. */}
-          <button
-            onClick={() => setMobileOpen((o) => !o)}
-            aria-expanded={mobileOpen}
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            className="rounded-md border border-border bg-surface p-2 text-muted-foreground shadow-xs transition-colors hover:text-foreground md:hidden"
-          >
-            {mobileOpen ? <X size={16} /> : <Menu size={16} />}
-          </button>
         </div>
+      </header>
+      <div className="flex items-center justify-between px-4 pt-3 text-xs text-muted-foreground sm:hidden">
+        <span>Paper trading · NSE</span>
+        <LivePriceBadge />
       </div>
-      {mobileOpen && (
-        <div className="border-t border-border bg-background px-4 py-4 sm:px-6 md:hidden">
-          {/* Search and Nova live here on mobile; opening one closes the panel. */}
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            <button
-              onClick={() => {
-                setMobileOpen(false);
-                setSearchOpen(true);
-              }}
-              className="flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted-foreground shadow-xs transition-colors hover:text-foreground"
-            >
-              <SearchIcon size={14} />
-              Search
-            </button>
-            <button
-              onClick={() => {
-                setMobileOpen(false);
-                onOpenAssistant();
-              }}
-              className="flex items-center justify-center gap-1.5 rounded-md bg-foreground px-3 py-2 text-sm font-semibold text-background shadow-sm transition-all hover:opacity-85"
-            >
-              <Sparkles size={14} className="text-accent" />
-              Ask Nova AI<span className="text-accent">.</span>
-            </button>
-          </div>
-          <div className="flex flex-col gap-1 text-sm font-medium">
-            {links.map((l) => (
-              <NavLink
-                key={l.to}
-                to={l.to}
-                end={l.to === ROUTES.dashboard}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `rounded-md px-3 py-2 transition-colors ${
-                    isActive
-                      ? "bg-accent/10 text-foreground"
-                      : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
-                  }`
-                }
-              >
-                {l.label}
-              </NavLink>
+      <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] text-[11px] font-medium text-muted-foreground lg:hidden">
+        {links.slice(0, 4).map(({ to, label, mobile, icon: Icon }) => (
+          <NavLink key={to} to={to} end={to === ROUTES.dashboard}
+            className="flex h-16 flex-col items-center justify-center gap-1 aria-[current=page]:text-accent">
+            <Icon size={20} />{mobile || label}
+          </NavLink>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger className="flex flex-col items-center justify-center gap-1 data-[active=true]:text-accent"
+            data-active={more.some(link => link.to === pathname)}>
+            <Ellipsis size={20} />More
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="w-44">
+            {more.map(({ to, label }) => (
+              <DropdownMenuItem key={to} asChild className="h-11"><Link to={to}>{label}</Link></DropdownMenuItem>
             ))}
-          </div>
-        </div>
-      )}
-    </nav>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </nav>
+    </>
   );
 }
-
-export default TopBar;
-
-
-
-

@@ -5,9 +5,9 @@ import { ROUTES } from "@/pages/routes/routes";
 /* The status pill comes from isMarketOpen(), not hardcoded. */
 
 const links = [
-  { label: "What's built", href: "#whats-built" },
+  { label: "Features", href: "#whats-built" },
   { label: "Nova", href: "#nova" },
-  { label: "Screens", href: "#screens" },
+  { label: "Product tour", href: "#screens" },
   { label: "FAQ", href: "#faq" },
 ];
 
@@ -23,13 +23,13 @@ export function MarketingFooter() {
               Tradium<span className="text-accent">.</span>
             </span>
             <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
-              Where the market, trading and intelligence meet.
+              Paper trading for Indian stocks.
             </p>
           </div>
 
           <nav className="flex flex-wrap gap-x-8 gap-y-3 text-[13px] font-medium text-muted-foreground">
             {links.map((l) => (
-              <a key={l.label} href={l.href} className="transition-colors hover:text-foreground">
+              <a key={l.label} href={l.href} className="story-link transition-colors hover:text-foreground">
                 {l.label}
               </a>
             ))}

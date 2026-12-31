@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from api.yahoo_stream import (
-    IST,
     StreamDecodeError,
     decode_frame,
     quote_time,

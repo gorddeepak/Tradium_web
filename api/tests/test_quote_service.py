@@ -11,7 +11,6 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from api import quote_service as service_module
-from api.quote_cache import QuoteCache
 from api.quote_service import QuoteService, app_symbol, universe_tickers
 
 NOW = datetime(2026, 10, 25, 10, 0, 0, 5000, tzinfo=timezone.utc)

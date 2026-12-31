@@ -1,3 +1,4 @@
+import { ConfirmAction } from "../components/ConfirmAction";
 import { DataError } from "@/features/dashboard/components/DataError";
 import { Link } from "react-router-dom";
 import { useMemo, useState } from "react";
@@ -7,8 +8,8 @@ import { useFunds } from "@/features/dashboard/FundsContext";
 import { usePagination } from "@/features/dashboard/hooks/usePagination";
 import { useSort } from "@/features/dashboard/hooks/useSort";
 import { useTableRows } from "@/features/dashboard/hooks/useTableRows";
-import { TableShell } from "@/features/dashboard/components/TableShell";
-import { FilterToolbar } from "@/features/dashboard/components/FilterToolbar";
+import { FinancialRow, TableShell } from "@/features/dashboard/components/TableShell";
+import { FilterToolbar, NoMatches } from "@/features/dashboard/components/FilterToolbar";
 import { PageShell } from "@/features/dashboard/components/PageShell";
 import { ExitRulesDialog } from "@/features/dashboard/components/ExitRulesDialog";
 import { Button } from "@/components/ui/button";
@@ -50,15 +51,15 @@ export default function PositionsPage() {
 
   const rows = useTableRows(enriched, { query, filter, sort, dir, pnlKey: "pnl", zeroIsGainer: true });
 
-  const priced = rows.filter((r) => r.pnl != null);
-  const unpricedCount = rows.length - priced.length;
+  const priced = enriched.filter((r) => r.pnl != null);
+  const unpricedCount = enriched.length - priced.length;
   const net = priced.length || !unpricedCount ? priced.reduce((s, r) => s + r.pnl, 0) : null;
   const winners = priced.filter((r) => r.pnl >= 0).length;
   const exposure = net == null ? null : priced.reduce((s, r) => s + r.value, 0);
   /* Cash blocked at entry — what you PAID, not current value. */
   const marginUsed = funds?.misMargin ?? 0;
 
-  // headline numbers use the full filtered rows, not the current page
+  // Keep portfolio totals stable while filtering the table.
   const { page, setPage, totalPages, pageRows } = usePagination(rows);
 
   if (positionsError || fundsError) return <DataError />;
@@ -69,7 +70,7 @@ export default function PositionsPage() {
         title="Positions"
         description="Everything currently exposed to the market, netted by product type."
       >
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-border pl-0 md:grid-cols-3 md:gap-x-8 md:border-l md:pl-10">
+        <div className="metric-strip">
           <MetricReadout
             label="Net P&L"
             value={fmtMoney(net, { sign: true })}
@@ -81,7 +82,7 @@ export default function PositionsPage() {
           <MetricReadout
             label="Current value"
             value={fmtMoney(exposure)}
-            sub={`${rows.length} open legs`}
+            sub={`${positions.length} open legs`}
             hint="Total notional at market — qty × LTP across all legs, both directions"
           />
           {/* Entry cost — the cash actually blocked. */}
@@ -100,13 +101,14 @@ export default function PositionsPage() {
         </p>
       )}
       {/* Same toolbar as Holdings. */}
-      <FilterToolbar query={query} onQueryChange={setQuery} filter={filter} onFilterChange={setFilter} />
+      <FilterToolbar query={query} filter={filter}
+        onQueryChange={value => { setQuery(value); setPage(1); }}
+        onFilterChange={value => { setFilter(value); setPage(1); }} />
 
       <TableShell
         header={<SortableHead columns={columns} sort={sort} dir={dir} onSort={toggle} />}
         rows={rows}
-        colSpan={8}
-        empty={
+        empty={positions.length ? <NoMatches onReset={() => { setQuery(""); setFilter("all"); setPage(1); }} /> :
           <div className="flex flex-col items-center gap-3">
             <p>No open positions.</p>
             {/* The order ticket lives on the instrument page. */}
@@ -120,25 +122,25 @@ export default function PositionsPage() {
         onPageChange={setPage}
       >
         {pageRows.map((p) => (
-          <tr key={`${p.symbol}-${p.product}-${p.side}`} className="group relative transition-colors hover:bg-surface-sunken">
-            <td className={cn("relative", TD)}>
+          <FinancialRow label={p.symbol} key={`${p.symbol}-${p.product}-${p.side}`} className="group relative transition-colors hover:bg-surface-sunken">
+            <td data-cell="title" className={cn("relative", TD)}>
               {p.pnl != null && (
                 <span className={cn("absolute inset-y-0 left-0 w-[2px]", p.pnl >= 0 ? "bg-positive" : "bg-negative")} />
               )}
               <InstrumentCell symbol={p.symbol} name={p.name} />
             </td>
-            <td className={TD}>
+            <td data-label="Side" className={TD}>
               <SideBadge value={p.side} accent={p.side === "LONG"} />
             </td>
-            <td className={TD_R}>{p.qty}</td>
-            <td className={TD_R}>{fmtMoney(p.entry)}</td>
-            <td className={TD_R} title={p.sourceTime ? `Quote as of ${new Date(p.sourceTime).toLocaleString("en-IN")}` : undefined}>{fmtMoney(p.ltp)}</td>
-            <td className={TD_R}>{fmtMoney(p.value)}</td>
+            <td data-label="Qty" className={TD_R}>{p.qty}</td>
+            <td data-cell="detail" data-label="Entry" className={TD_R}>{fmtMoney(p.entry)}</td>
+            <td data-cell="detail" data-label="LTP" className={TD_R} title={p.sourceTime ? `Quote as of ${new Date(p.sourceTime).toLocaleString("en-IN")}` : undefined}>{fmtMoney(p.ltp)}</td>
+            <td data-cell="detail" data-label="Value" className={TD_R}>{fmtMoney(p.value)}</td>
             {/* PnlValue renders ₹ + % together (sign-flipped for shorts). */}
-            <td className={TD_R}>
+            <td data-label="P&L" className={TD_R}>
               <PnlValue value={p.pnl} pct={p.pnlPct} />
             </td>
-            <td className={TD_R}>
+            <td data-cell="actions" className={TD_R}>
               {/* MIS rows exit here; CNC rows exit on the instrument page. */}
               {p.product === "MIS" ? (
                 <div className="flex items-center justify-end gap-2">
@@ -150,9 +152,10 @@ export default function PositionsPage() {
                   >
                     SL / TP
                   </Button>
-                  <Button
-                    size="xs"
-                    onClick={async () => {
+                  <ConfirmAction
+                    label="Square off"
+                    description={`Close your ${p.side.toLowerCase()} position of ${p.qty} shares in ${p.symbol} at market price.`}
+                    onConfirm={async () => {
                       try {
                         await squareOffPosition(p._id);
                         toast.success(`Squared off ${p.symbol}`);
@@ -161,10 +164,9 @@ export default function PositionsPage() {
                         toast.error(err.message || "Failed to square off");
                       }
                     }}
-                    variant="contrast"
                   >
-                    Square off
-                  </Button>
+                    <Button size="xs" variant="destructive">Square off</Button>
+                  </ConfirmAction>
                 </div>
               ) : (
                 <Button asChild size="xs" variant="outline" className="text-muted-foreground">
@@ -172,7 +174,7 @@ export default function PositionsPage() {
                 </Button>
               )}
             </td>
-          </tr>
+          </FinancialRow>
         ))}
       </TableShell>
       <ExitRulesDialog
@@ -191,7 +193,7 @@ export default function PositionsPage() {
             winners,
             exposure,
             unpricedCount,
-            openLegs: rows.length,
+            openLegs: positions.length,
             selectedProduct: "MIS",
             biggestMover: priced.length
               ? priced.reduce((a, b) => (Math.abs(b.pnl) > Math.abs(a.pnl) ? b : a))

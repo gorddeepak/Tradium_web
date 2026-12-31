@@ -35,7 +35,7 @@ export function useInstrument(symbol, range) {
     if (candleData.status === "fulfilled") {
       setCandles(candleData.value);
       setCandlesError(false);
-    } else if (isInitial && quote.status === "fulfilled") {
+    } else if (isInitial) {
       // The instrument loaded but its history did not; say so instead of
       // drawing the previous symbol's chart or an empty one.
       setCandles([]);
